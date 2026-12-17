@@ -225,6 +225,28 @@ input[type=range]{width:150px;accent-color:var(--hot);height:32px}
 .pl span{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
 .pl .host{font-family:var(--pix);font-size:9px;background:var(--sun);color:#221a00;padding:3px 5px;border-radius:2px}
 .stgpick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.stgpick .btn{flex:1 1 auto;font-size:17px;padding:6px 10px;min-height:38px}
+#h-lights{position:absolute;left:50%;top:21%;transform:translateX(-50%);display:flex;gap:clamp(6px,1.6vw,12px);background:#0d0f15;border:3px solid #2a2d38;border-radius:8px;padding:clamp(8px,1.6vw,12px) clamp(10px,2vw,16px);box-shadow:0 6px 0 rgba(0,0,0,.35)}
+#h-lights i{display:block;width:clamp(28px,8vw,46px);height:clamp(28px,8vw,46px);border-radius:50%;background:#2b0d0d;box-shadow:inset 0 0 0 4px #15171c}
+#h-lights i.on{background:radial-gradient(circle at 38% 34%,#ffb2a2 0 12%,#ff2d18 45%,#9a0c05 100%);box-shadow:inset 0 0 0 4px #15171c,0 0 22px 4px rgba(255,45,24,.55)}
+.shop{padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.shead{display:flex;align-items:center;gap:10px;justify-content:space-between}.shead h3{margin:0;font-family:var(--disp);font-weight:900;font-size:30px;text-transform:uppercase}
+.srow{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center}
+.srow>span{font-family:var(--pix);font-size:10px;color:var(--mute);text-transform:uppercase}
+@media (max-width:520px){.srow{grid-template-columns:minmax(0,1fr)}}
+.sw2{display:flex;flex-wrap:wrap;gap:6px}.sw2 .swatch{width:32px;height:32px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.tog{font-weight:700;font-size:14px;padding:7px 11px;border:2px solid var(--line);border-radius:4px;min-height:38px;display:inline-flex;align-items:center;gap:6px;background:rgba(27,30,40,.86)}
+.tog.on{background:var(--paper);color:#15171c;border-color:var(--paper)}
+.rimdot{width:12px;height:12px;border-radius:50%;display:inline-block;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35)}
+.numpick{display:flex;align-items:center;gap:8px}.numpick b{font-family:var(--disp);font-weight:900;font-size:32px;min-width:2.2ch;text-align:center}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.lbst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.lbst{grid-template-columns:minmax(0,1fr)}}
+.lbs{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;text-align:left}
+.lbs b{font-family:var(--disp);font-weight:800;font-size:24px;line-height:1;text-transform:uppercase}
+.lbs span:last-child{font-size:13px;color:var(--mute);font-weight:600}
+.lbs.on{outline:3px solid var(--hot);outline-offset:-3px}
+.savecode{display:flex;align-items:center;gap:10px}.savecode b{font-family:var(--disp);font-weight:800;font-size:24px;letter-spacing:.06em;color:var(--sun)}
 @media (prefers-reduced-motion:reduce){#h-count.pop{animation:none}}
 </style>
 <div id="stage">
@@ -238,6 +260,7 @@ input[type=range]{width:150px;accent-color:var(--hot);height:32px}
     <canvas id="h-map" width="84" height="84"></canvas>
     <div id="h-notes"></div>
     <div id="h-count" hidden></div>
+    <div id="h-lights" hidden><i></i><i></i><i></i><i></i><i></i></div>
     <div id="h-wrong" hidden>Wrong way</div>
     <div id="h-wait" hidden></div>
     <div id="h-surf" class="pix" hidden></div>
@@ -330,6 +353,7 @@ input[type=range]{width:150px;accent-color:var(--hot);height:32px}
       };
     });
   }
+  window.rcSB = getClient;
   const room = Object.freeze({ join, lag: () => minGap + 140 });
   window.claude = Object.freeze({ use: async (n) => n === 'room' ? (getClient() ? room : null) : null });
 })();
@@ -587,7 +611,7 @@ const CAR_BY_ID = {}; CARS.forEach(c => CAR_BY_ID[c.id] = c);
 
 function buildCarVox(sp, pt, o) {
   o = o || {};
-  const TY = 0x16161b, RIM = 0x9a9aa6, DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
+  const TY = 0x16161b, RIM = pt.rim != null ? pt.rim : 0x9a9aa6, DK = 0x25252d, GL = 0x27364f, GLF = 0x3b5578, HEAD = 0xfff2b0, TAIL = 0xe0262c;
   const B = pt.body, L = sp.L, W = sp.W;
   if (sp.buggy) return buildBuggyVox(sp, pt);
   const lift = sp.lift || 0, z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
@@ -674,11 +698,12 @@ function buildCarVox(sp, pt, o) {
     v.box(L - 1, 2, z0, L, W - 2, hood, 0x2c2c33);
   }
   if (sp.scoop) v.box(sp.cab1 - 6, Math.floor(cy), rz + 1, sp.cab1 - 4, Math.ceil(cy) + 1, rz + 2, DK);
+  applyLook(v, sp, pt);
   return v;
 }
 
 function buildBuggyVox(sp, pt) {
-  const TY = 0x16161b, RIM = 0xb0b0ba, DK = 0x25252d, FR = 0x33333c, B = pt.body, L = sp.L, W = sp.W;
+  const TY = 0x16161b, RIM = pt.rim != null ? pt.rim : 0xb0b0ba, DK = 0x25252d, FR = 0x33333c, B = pt.body, L = sp.L, W = sp.W;
   const v = new Vox(L, W, 13);
   const cy = (W - 1) / 2;
   // tub
@@ -714,6 +739,7 @@ function buildBuggyVox(sp, pt) {
   v.set(L - 1, 5, 3, 0xfff2b0, 2); v.set(L - 1, W - 6, 3, 0xfff2b0, 2);
   // number board
   v.box(5, 5, 7, 6, W - 5, 10, 0xf7f5ee); v.set(5, 7, 8, DK);
+  applyLook(v, sp, pt);
   return v;
 }
 
@@ -722,11 +748,126 @@ function carModel(id, paintIdx) {
   const key = id + ':' + paintIdx;
   if (!_carModelCache[key]) {
     const sp = CAR_BY_ID[id];
-    const m = buildCarVox(sp, sp.paints[paintIdx % sp.paints.length]).toModel({ noGround: true });
+    const m = buildCarVox(sp, paintPt(sp, paintIdx)).toModel({ noGround: true });
     m.name = key;
     _carModelCache[key] = m;
   }
   return _carModelCache[key];
+}
+
+
+// ---------- custom paint: colours, livery, rims and stickers ----------
+// A custom look travels as one short string (saved games, rooms, leaderboard ghosts):
+//   c + body hex + accent hex + livery letter + rim digit + sticker bits (hex) + '-' + race number
+const LOOK_COLS = [0xf0ede4, 0xb8bcc4, 0x3b3f4a, 0x1d1d24, 0xd9372e, 0x8f2f28, 0xf08a2c, 0xf6c42d, 0xd9b040, 0x9be04a, 0x3fa66b, 0x2f5a2c,
+  0x1ba39c, 0x49b8d8, 0x2456c9, 0x1d2f6f, 0x8a2be2, 0xf07ab0, 0xd8c9a0, 0x7a4a2c];
+const LOOK_STYLES = [['n', 'None'], ['s', 'Side'], ['c', 'Center'], ['t', 'Twin'], ['p', 'Split'], ['b', 'Band']];
+const LOOK_STYLE_OF = { n: 'none', s: 'side', c: 'center', t: 'twin', p: 'split', b: 'band' };
+const LOOK_RIMS = [0x9a9aa6, 0x2a2a30, 0xd9b040, 0xeeeae0, 0xd9372e];
+const LOOK_RIM_NAMES = ['Silver', 'Black', 'Gold', 'White', 'Red'];
+const STICKERS = [[1, 'Roof number'], [2, 'Flames'], [4, 'Lightning'], [8, 'Checker'], [16, 'Stars'], [32, 'Roundel'], [64, 'Mud']];
+function parseLook(s) {
+  const m = typeof s === 'string' && /^c([0-9a-f]{6})([0-9a-f]{6})([nsctpb])([0-4])([0-9a-f]{1,2})-(\d{1,2})$/.exec(s);
+  if (!m) return null;
+  return { b: parseInt(m[1], 16), a: parseInt(m[2], 16), s: m[3], r: +m[4], k: parseInt(m[5], 16) & 127, n: clamp(+m[6] || 1, 1, 99) };
+}
+function lookStr(l) { return 'c' + l.b.toString(16).padStart(6, '0') + l.a.toString(16).padStart(6, '0') + l.s + l.r + (l.k & 127).toString(16) + '-' + l.n; }
+function lookPt(l) { return { body: l.b, acc: l.a, style: LOOK_STYLE_OF[l.s] || 'none', rim: LOOK_RIMS[l.r], stk: l.k, num: l.n }; }
+function lookFrom(sp, i) {
+  const pt = sp.paints[(i | 0) % sp.paints.length], rev = { none: 'n', side: 's', center: 'c', twin: 't', split: 'p', band: 'b' };
+  return { b: pt.body, a: pt.acc, s: rev[pt.style] || 'n', r: 0, k: 0, n: 1 + (CARS.indexOf(sp) * 17 + 7) % 99 };
+}
+// a paint is either a preset number or a custom look string
+function paintPt(sp, paint) {
+  const l = parseLook(paint);
+  return l ? lookPt(l) : sp.paints[(paint | 0) % sp.paints.length];
+}
+// '3' (a preset sent as text) back to 3; a look string stays a string
+function paintArg(p) { return typeof p === 'string' && /^\d$/.test(p) ? +p : (parseLook(p) ? p : (p | 0)); }
+
+const LOOK_DENY = new Set([0x16161b, 0x9a9aa6, 0xb0b0ba, 0x25252d, 0x27364f, 0x3b5578, 0xfff2b0, 0xe0262c, 0xa81d22, 0xfffbe0, 0xf7f5ee, 0x22222a, 0xc23a30, 0x2c2c33, 0x33333c, 0x55555f, 0x8a8a96]);
+const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
+function lookPaintable(v, x, y, z) { if (!v.get(x, y, z)) return false; const i = v.i(x, y, z); return v.f[i] !== 2 && !LOOK_DENY.has(v.c[i]); }
+function lookSet(v, x, y, z, col) { if (lookPaintable(v, x, y, z)) v.c[v.i(x, y, z)] = col; }
+function topOf(v, x, y) { for (let z = v.sz - 1; z >= 0; z--) if (v.get(x, y, z)) return z; return -1; }
+function lum(c) { return (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255; }
+// the longest run along the car where a strip of top cells all sit at height z
+function flatRun(v, z, y0, y1, x0, x1) {
+  let best = null, run = 0;
+  for (let x = x0; x <= x1 + 1; x++) {
+    let ok = x <= x1;
+    for (let y = y0; ok && y <= y1; y++) ok = topOf(v, x, y) === z && lookPaintable(v, x, y, z);
+    if (ok) run++; else { if (run && (!best || run > best.n)) best = { x: x - run, n: run }; run = 0; }
+  }
+  return best;
+}
+function applyLook(v, sp, pt) {
+  const k = pt.stk || 0; if (!k) return;
+  const L = sp.L, W = sp.W, cy = Math.round((W - 1) / 2), lift = sp.lift || 0, z0 = 1 + lift, hood = sp.hood + lift, roof = sp.roof + lift;
+  const ink = lum(pt.body) > 0.55 ? 0x1d1d24 : 0xf5f1e6, hot = lum(pt.body) > 0.62 && (pt.body >> 16) > 200 && ((pt.body >> 8) & 255) > 160 ? 0x1d1d24 : 0xffd23f;
+  if (k & 64) { // mud: dirt thrown up the sides and a little on top
+    for (let z = 0; z < v.sz; z++) for (let y = 0; y < W; y++) for (let x = 0; x < L; x++) {
+      if (!lookPaintable(v, x, y, z)) continue;
+      const side = y === 0 || y === W - 1 || !v.get(x, y - 1, z) || !v.get(x, y + 1, z), h = hashf(x * 3 + z, y * 7, 41);
+      if (side && z <= z0 + 2 && h < 0.5) v.c[v.i(x, y, z)] = h < 0.2 ? 0x5e4a36 : 0x7a6248;
+      else if (z === topOf(v, x, y) && h < 0.06) v.c[v.i(x, y, z)] = 0x7a6248;
+    }
+  }
+  if (sp.buggy) return;
+  const xa = Math.round(sp.cab0 + sp.rakeR * (roof - hood - 1)), xb = Math.round(sp.cab1 - sp.rakeF * (roof - hood - 1));
+  if (k & 2) { // flames from the nose
+    for (let y = 0; y < W; y++) {
+      const len = 4 + Math.floor(hashf(y, 7, 3) * 4) + (Math.abs(y - cy) < 2 ? 3 : 0);
+      for (let x = L - 1; x >= Math.max(0, L - 1 - len); x--) {
+        const d = L - 1 - x, col = d < len * 0.35 ? 0xffd23f : d < len * 0.7 ? 0xf08a2c : 0xd9372e;
+        const zt = topOf(v, x, y);
+        if (zt <= hood + 1 && zt >= 0) lookSet(v, x, y, zt, col);
+        if (y === 0 || y === W - 1) for (let z = z0 + 1; z <= hood; z++) if (d < len * 0.8 - (hood - z)) lookSet(v, x, y, z, col);
+      }
+    }
+  }
+  if (k & 4) { // lightning bolt down each side
+    const xs = Math.round(L * 0.16), xe = Math.round(L * 0.8), amp = Math.max(1, hood - z0 - 1);
+    for (const y of [0, W - 1]) for (let x = xs; x <= xe; x++) {
+      const t = ((x - xs) / 2) % 4, z = z0 + 1 + Math.round(Math.abs(t - 2) / 2 * amp);
+      lookSet(v, x, y, z, hot); if (x % 4 === 0) lookSet(v, x, y, z + 1 > hood ? z - 1 : z + 1, hot);
+    }
+  }
+  const roofRun = flatRun(v, roof, cy - 4, cy + 4, xa, xb);
+  if (k & 8) { // checker band at the back of the roof, or across the boot
+    const x0 = roofRun && roofRun.n >= 6 ? roofRun.x : Math.max(1, sp.cab0 - 3), z = roofRun && roofRun.n >= 6 ? roof : topOf(v, x0, cy);
+    for (let x = x0; x < x0 + 2; x++) for (let y = 1; y < W - 1; y++) if (topOf(v, x, y) === z) lookSet(v, x, y, z, (x + y) % 2 ? 0x1d1d24 : 0xf5f1e6);
+  }
+  if (k & 16) { // three small stars along each flank
+    for (const y of [0, W - 1]) for (const f of [0.3, 0.44, 0.58]) {
+      const x = Math.round(L * f), z = hood - 1;
+      for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) lookSet(v, x + dx, y, z + dz, ink);
+    }
+  }
+  if (k & 32) { // roundel on the bonnet
+    const hx0 = xb + 1, hz = topOf(v, Math.min(L - 2, hx0 + 2), cy), hcx = Math.round((hx0 + L - 2) / 2);
+    for (let x = hx0; x < L; x++) for (let y = 0; y < W; y++) {
+      if (topOf(v, x, y) !== hz) continue;
+      const d = Math.hypot(x - hcx, y - (W - 1) / 2);
+      if (d < 3.4) lookSet(v, x, y, hz, d < 1.9 ? pt.acc : 0xf5f1e6);
+    }
+  }
+  if (k & 1) { // race number on a white plate: on the roof, or on the bonnet when the roof is short
+    let spot = roofRun && roofRun.n >= 5 ? { x: roofRun.x, n: roofRun.n, z: roof } : null;
+    if (!spot) { const hz = topOf(v, L - 3, cy), r = flatRun(v, hz, cy - 4, cy + 4, xb + 1, L - 1); if (r && r.n >= 5) spot = { x: r.x, n: r.n, z: hz }; }
+    if (spot) {
+      const len = Math.min(spot.n, 7), px0 = spot.x + Math.floor((spot.n - len) / 2), n = pt.num || 1, ds = String(n).split('').map(Number);
+      for (let x = px0; x < px0 + len; x++) for (let y = cy - 4; y <= cy + 4; y++) lookSet(v, x, y, spot.z, 0xf5f1e6);
+      const gx = px0 + Math.floor((len - 5) / 2), gy0 = ds.length === 2 ? cy - 3 : cy - 1;
+      ds.forEach((dg, di) => {
+        const g = DIGITS[dg];
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r * 3 + c] === '1') {
+          const x = gx + 4 - r, y = gy0 + di * 4 + c;
+          if (v.get(x, y, spot.z)) v.c[v.i(x, y, spot.z)] = 0x1d1d24;
+        }
+      });
+    }
+  }
 }
 
 // ==== 12_stack.js ====
@@ -2065,6 +2206,7 @@ function placeScenery(W) {
   const faceRoad = (side, a) => side > 0 ? a - Math.PI : a;
   const arch = (name, i) => {
     at(i, 0); add(name, P.x, P.y, P.a, { force: 1, col: 0 });
+    if (name === 'arch_start') W.startArch = { x: P.x, y: P.y, a: P.a };
     for (const sd of [-1, 1]) { at(i, sd * 34.5); add(null, P.x, P.y, 0, { force: 1, col: 3.2 }); }
   };
   const crowd = (i0, i1, side, deep) => {
@@ -2473,9 +2615,10 @@ function stepRun(run, inp, fx) {
   const car = run.car, tr = run.W.track, dt = DT;
   run.tick++;
   if (run.state === 'count') {
-    const pc = Math.ceil(run.count);
+    const pl = lightsLit(run.count);
     run.count -= dt;
-    if (fx && Math.ceil(run.count) !== pc && run.count > 0) fx.beep(Math.ceil(run.count));
+    const nl = lightsLit(run.count);
+    if (fx && nl !== pl && run.count > 0) fx.beep(nl);
     if (run.count <= 0) { run.state = 'run'; if (fx) fx.beep(0); }
   } else if (run.state === 'run') {
     run.t += dt;
@@ -2570,6 +2713,8 @@ function botTime(stage, carId, skill) {
   return { t: run.finishT, hits: run.hits, resets: run.resets, done: run.state === 'done', top: run.topSpeed };
 }
 
+// start lights: one more red light every 0.6 s, all five lit at 0.6 s to go, then all out for GO
+function lightsLit(count) { return count > 3.6 ? 0 : clamp(Math.floor((3.6 - count) / 0.6 + 1e-6), 0, 5); }
 // ghost packing
 function packGhost(rec) {
   const a = new Int16Array(rec.length);
@@ -2941,6 +3086,7 @@ function renderFrame(G, dt) {
     if (tod.lights && tod.dark >= 1 && world.country.id === 'se') drawAurora(ctx, G.time);
   }
   drawWeather(ctx, dt, G.time, car);
+  drawStartLights(ctx);
   MP.drawTags(ctx);
 }
 function drawAurora(ctx, t) {
@@ -3005,6 +3151,26 @@ function carEffects(G, dt) {
     const css = car.surf === SURF.snow ? 'rgba(130,160,200,0.14)' : 'rgba(40,30,20,0.08)';
     for (const side of [-5.5, 5.5]) stampGround(world, rx - sa * side, ry + ca * side, 2, css);
   }
+}
+
+// the start banner turns into a light gantry while the countdown runs
+function drawStartLights(ctx) {
+  const run = G.run, A = G.W && G.W.startArch;
+  if (!A || !run || G.attract || run.state !== 'count') return;
+  const lit = G.mp && MP.hold ? 0 : lightsLit(run.count), pts = [];
+  for (let k = 0; k < 5; k++) {
+    const ly = (k - 2) * 8, wx = A.x - Math.sin(A.a) * ly, wy = A.y + Math.cos(A.a) * ly;
+    pts.push([Math.round(scrX(wx, wy)), Math.round(scrY(wx, wy) - 22)]);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.strokeStyle = '#15171c'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[4][0], pts[4][1]); ctx.stroke();
+  pts.forEach(([x, y], k) => {
+    const on = k < lit;
+    if (on) { ctx.fillStyle = 'rgba(255,45,24,0.32)'; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = on ? '#ff2d18' : '#3a1414'; ctx.beginPath(); ctx.arc(x, y, 3, 0, TAU); ctx.fill();
+    if (on) { ctx.fillStyle = '#ffc0b0'; ctx.fillRect(x - 1, y - 2, 1, 1); }
+  });
 }
 
 // ==== 60_audio.js ====
@@ -3223,7 +3389,7 @@ function defaultSave() {
   return {
     v: 1, credits: 0, owned: { pikku: 1 }, car: 'pikku', paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, open: 0,
     set: { vol: 0.8, music: 1, voice: 1, notes: 1, cam: 'fixed', camV: 2, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
-    stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0,
+    stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0, look: {}, lbSync: 0,
   };
 }
 const Save = {
@@ -3251,6 +3417,7 @@ const Save = {
     this.d.stamp = Date.now();
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.d)); this.ok = true; } catch (e) { this.ok = false; }
     if (this.cloud) this.cloud.push();
+    if (typeof Online !== 'undefined') Online.push();
   },
   ghost(id) { try { const s = localStorage.getItem(GHOST_KEY + id); return s ? JSON.parse(s) : null; } catch (e) { return null; } },
   setGhost(id, g) { try { localStorage.setItem(GHOST_KEY + id, JSON.stringify(g)); } catch (e) { /* storage full or blocked: the ghost is a nicety */ } },
@@ -3368,6 +3535,132 @@ function bankRun(run) {
   out.stagePos = out.board.find(r => r.you).pos;
   return out;
 }
+
+// ==== 66_online.js ====
+// ---------- online save, global leaderboard and world-record ghosts (Supabase) ----------
+// No accounts: this browser keeps a random 16-letter save code. Progress is copied to the server
+// a couple of seconds after every save; typing the code on another device brings it back.
+// Stage times go to one global board per stage, which keeps each driver's best and its ghost.
+const SECRET_KEY = 'dustline.secret';
+const Online = {
+  sb: null, ok: false, secret: '', busy: false, dirty: false, timer: 0, savedAt: 0,
+  boards: {}, loading: {}, wrsData: null, wrsAt: 0, wrsBusy: false, onChange: null,
+  init(onPull) {
+    try { this.sb = window.rcSB ? window.rcSB() : null; } catch (e) { this.sb = null; }
+    this.secret = this.loadSecret();
+    this.ok = !!this.sb;
+    if (this.ok) this.pull(onPull).then(() => this.backfill());
+  },
+  loadSecret() {
+    let s = '';
+    try { s = localStorage.getItem(SECRET_KEY) || ''; } catch (e) { /* storage blocked */ }
+    if (!/^[A-Z2-9]{16}$/.test(s)) { s = this.newSecret(); try { localStorage.setItem(SECRET_KEY, s); } catch (e) { /* keeps working this visit */ } }
+    return s;
+  },
+  newSecret() {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', u = new Uint32Array(16);
+    crypto.getRandomValues(u);
+    let s = ''; for (const x of u) s += A[x % A.length];
+    return s;
+  },
+  code() { return this.secret.replace(/(.{4})(?=.)/g, '$1-'); },
+  name() { return MP.nick(); },
+  changed() { if (this.onChange) this.onChange(); },
+  async rpc(fn, args) {
+    if (!this.sb) throw new Error('offline');
+    const { data, error } = await this.sb.rpc(fn, args);
+    if (error) throw error;
+    return data;
+  },
+  // ----- save -----
+  push() { if (!this.ok) return; this.dirty = true; clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 2000); },
+  async flush() {
+    if (this.busy || !this.dirty) return;
+    this.busy = true; this.dirty = false;
+    try {
+      await this.rpc('save_put', { p_secret: this.secret, p_name: this.name(), p_save: Save.d, p_stamp: Save.d.stamp || 0 });
+      this.savedAt = Date.now(); this.busy = false;
+      if (this.dirty) this.push(); // changed again while this one was on its way
+    } catch (e) {
+      this.busy = false; this.dirty = true;
+      clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000);
+    }
+  },
+  takeSave(r) {
+    Save.merge(r.save); Save.d.stamp = r.save_stamp || Save.d.stamp;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(Save.d)); } catch (e) { /* the server copy still counts */ }
+  },
+  async pull(onPull) {
+    try {
+      const rows = await this.rpc('save_get', { p_secret: this.secret }), r = rows && rows[0];
+      if (r && r.save && r.save.v === 1 && (r.save_stamp || 0) > (Save.d.stamp || 0)) { this.takeSave(r); if (onPull) onPull(); }
+      else if (Save.d.stamp) this.push();
+    } catch (e) { /* offline: the browser save still works */ }
+  },
+  async restore(code) {
+    code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-Z2-9]{16}$/.test(code)) return 'A save code is 16 letters and numbers.';
+    if (code === this.secret) return 'That is already this device’s code.';
+    try {
+      const rows = await this.rpc('save_get', { p_secret: code }), r = rows && rows[0];
+      if (!r || !r.save || r.save.v !== 1) return 'No save was found for that code.';
+      this.secret = code;
+      try { localStorage.setItem(SECRET_KEY, code); } catch (e) { /* this visit only */ }
+      this.takeSave(r);
+      if (r.name) MP.setNick(r.name);
+      this.boards = {}; this.wrsData = null;
+      return '';
+    } catch (e) { return 'Could not reach the save server. Try again.'; }
+  },
+  // ----- times -----
+  async submit(stageId, t, carId, paint, ghost) {
+    if (!this.ok) return null;
+    try {
+      const pos = await this.rpc('submit_time', { p_secret: this.secret, p_name: this.name(), p_stage: stageId, p_t: t, p_car: carId, p_look: String(paint == null ? 0 : paint), p_ghost: ghost || null });
+      delete this.boards[stageId]; this.wrsData = null; this.changed();
+      return pos;
+    } catch (e) { return null; }
+  },
+  // existing best times from before the leaderboard: sent once per browser
+  async backfill() {
+    if (!this.ok || Save.d.lbSync === 2) return;
+    for (const id in Save.d.best) {
+      const b = Save.d.best[id], g = Save.ghost(id);
+      if (!b || !STAGE_BY_ID[id]) continue;
+      await this.submit(id, b.t, b.car || Save.d.car, g && Math.abs(g.t - b.t) < 0.01 ? g.paint : 0, g && Math.abs(g.t - b.t) < 0.01 ? g.data : null);
+    }
+    Save.d.lbSync = 2; Save.store();
+  },
+  board(stageId) { // cached; null while loading, false when it failed
+    const c = this.boards[stageId];
+    if (c && Date.now() - c.at < 20000) return c.rows;
+    if (!this.loading[stageId] && this.ok) {
+      this.loading[stageId] = true;
+      this.rpc('board', { p_stage: stageId, p_secret: this.secret })
+        .then(rows => { this.boards[stageId] = { at: Date.now(), rows: rows || [] }; })
+        .catch(() => { this.boards[stageId] = { at: Date.now() - 15000, rows: false }; })
+        .finally(() => { this.loading[stageId] = false; this.changed(); });
+    }
+    return c ? c.rows : null;
+  },
+  async boardNow(stageId) { delete this.boards[stageId]; try { const rows = await this.rpc('board', { p_stage: stageId, p_secret: this.secret }); this.boards[stageId] = { at: Date.now(), rows: rows || [] }; return rows || []; } catch (e) { return null; } },
+  wrs() { // every stage's record, cached
+    if (this.wrsData && Date.now() - this.wrsAt < 30000) return this.wrsData;
+    if (!this.wrsBusy && this.ok) {
+      this.wrsBusy = true;
+      this.rpc('wrs', {}).then(rows => { const m = {}; (rows || []).forEach(r => { m[r.stage] = r; }); this.wrsData = m; this.wrsAt = Date.now(); })
+        .catch(() => { /* try again on the next look */ }).finally(() => { this.wrsBusy = false; this.changed(); });
+    }
+    return this.wrsData || {};
+  },
+  async wrGhost(stageId) {
+    try {
+      const rows = await this.rpc('wr', { p_stage: stageId }), r = rows && rows[0];
+      if (!r || !r.ghost) return null;
+      return { data: r.ghost, car: CAR_BY_ID[r.car] ? r.car : 'pikku', paint: paintArg(r.look), t: r.t, label: 'WR ' + String(r.name || 'Driver').slice(0, 16) };
+    } catch (e) { return null; }
+  },
+};
 
 // ==== 68_mp.js ====
 // ---------- online multiplayer: rooms, lobby, live rivals ----------
@@ -3499,7 +3792,7 @@ const MP = {
       if (!r) { r = { peer: p.peer, buf: [], x: pr.x, y: pr.y, a: mpNum(pr.a) ? pr.a : 0, z: 0, key: '', model: null }; this.rivals.set(p.peer, r); }
       const last = r.buf[r.buf.length - 1];
       if (!last || last.k !== pr.k) { r.buf.push({ t: now, x: pr.x, y: pr.y, a: mpNum(pr.a) ? pr.a : r.a, z: mpNum(pr.z) ? clamp(pr.z, 0, 80) : 0, k: pr.k }); if (r.buf.length > 10) r.buf.shift(); }
-      const car = CAR_BY_ID[pr.car] ? pr.car : 'pikku', paint = mpNum(pr.paint) ? clamp(pr.paint | 0, 0, 9) : 0;
+      const car = CAR_BY_ID[pr.car] ? pr.car : 'pikku', paint = parseLook(pr.paint) ? pr.paint : mpNum(pr.paint) ? clamp(pr.paint | 0, 0, 9) : 0;
       if (r.key !== car + ':' + paint) { r.key = car + ':' + paint; r.model = carModel(car, paint); r.carName = CAR_BY_ID[car].name; }
       r.name = this.nameOf(p, idx); r.col = this.colOf(idx);
       r.p = mpNum(pr.p) ? clamp(pr.p, 0, 1) : 0; r.st = pr.st; r.sf = pr.sf; r.v = mpNum(pr.v) ? pr.v : 0; r.seen = now;
@@ -3587,7 +3880,9 @@ const MP = {
   },
   visible() { return G.mp && !G.attract && this.raceSeq ? Array.from(this.rivals.values()).filter(r => r.model && r.buf.length) : []; },
   drawTags(ctx) {
-    const rs = this.visible(); if (!rs.length) return;
+    const rs = this.visible().slice();
+    if (G.ghost && G.ghost.label && !G.attract && G.run && G.run.state !== 'done') rs.push({ x: G.ghost.x, y: G.ghost.y, z: 0, name: G.ghost.label, col: '#f2c230' });
+    if (!rs.length) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.font = '8px Silkscreen, monospace'; ctx.textBaseline = 'alphabetic';
     for (const r of rs) {
@@ -3629,6 +3924,7 @@ window.addEventListener('pagehide', () => { if (MP.room) { try { MP.room.leave()
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
+  let lbStage = null, lbFrom = 'title', restoreDraft = '', restoreMsg = '', confirmRestore = false;
   let screen = '', touchMode = false, results = null, curCountry = 0, garageIdx = 0, garageFrom = 'title', settingsFrom = 'title', ang = 0;
   let noteIdx = 0, saidTo = -1, voiced = -1, noteKey = '', countT = 0, toastT = 0, deltaT = 0, surfT = 0, lastSurf = -1, mapBase = null, mapT = 0, lastStage = null, confirmReset = false;
   const keys = {}, tb = { left: 0, right: 0, brake: 0, gas: 0, hb: 0 };
@@ -3692,13 +3988,17 @@ const UI = (() => {
   const boardRows = (rows, timeFmt) => '<table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td>' + (r.flag ? '<span class="fl">' + flagBand(r.flag) + '</span>' : '<span class="fl"><i style="background:#15171c"></i></span>') + r.name + '</td>' + timeFmt(r) + '</tr>').join('') + '</tbody></table>';
   const timeCells = (r) => '<td class="t">' + fmtTime(r.t) + '</td><td class="g">' + (r.gap > 0 ? '+' + r.gap.toFixed(2) : '') + '</td>';
 
+  const ghostPanel = () => {
+    const g = set().ghost | 0;
+    return '<div class="panel side"><h3>Ghost car</h3><div class="seg" style="width:100%">' + [[0, 'Off'], [1, 'My best'], [2, 'World record']].map(o => '<button style="flex:1" data-a="gmode" data-v="' + o[0] + '" class="' + (g === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div><p class="note">' + (g === 2 ? 'The world record run drives beside you, tagged in gold. If a stage has no record yet you get your own best.' : g === 1 ? 'Your own best run drives beside you.' : 'No ghost on the stage.') + '</p></div>';
+  };
   const SCREENS = {
     title() {
       const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
       return '<section class="screen clear" id="s-title"><div class="logo"><h1>Dustline</h1><div class="dust"><i></i><i></i><i></i><i></i><span class="plate">RALLY</span></div>' +
         '<p>Seven countries, twenty-one stages, six cars. Every tree, house and car is a stack of flat pixel slices.</p></div>' +
         '<div class="tmenu"><button class="btn go" data-a="drive" data-v="' + ns.id + '">' + (drove ? 'Continue' : 'Start rally') + '<small>SS' + (ns.si + 1) + ' ' + ns.name + ' · ' + ns.country.name + '</small></button>' +
-        '<button class="btn" data-a="mp">Multiplayer<small>Race friends live</small></button>' +
+        '<div class="row"><button class="btn" data-a="mp">Multiplayer<small>Race friends live</small></button><button class="btn" data-a="lb">Leaderboard<small>World records</small></button></div>' +
         '<div class="row"><button class="btn sm" data-a="rallies">Rallies</button><button class="btn sm" data-a="garage">Garage</button><button class="btn sm" data-a="settings">Settings</button></div>' +
         '<div class="tstat"><span><b>' + drove + '</b>/21 stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">This browser is blocking saves</span>') + '</div></div></section>';
     },
@@ -3716,16 +4016,17 @@ const UI = (() => {
     },
     rally(ci) {
       curCountry = ci;
-      const c = COUNTRIES[ci], b = Save.d.best, rb = rallyBoard(c), car = CAR_BY_ID[Save.d.car];
+      const c = COUNTRIES[ci], b = Save.d.best, rb = rallyBoard(c), car = CAR_BY_ID[Save.d.car], wrs = Online.wrs();
       let h = '<section class="screen">' + bar(c.rally, 'rallies') + '<div class="scroll"><div class="wrap"><div class="plate rhead"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div><b>' + c.name + '</b><p>' + c.blurb + '</p></div><span class="tag">' + SURFS[SURF[c.surf]].name + '</span></div></div><div class="cols"><div class="stages">';
       c.stages.forEach((s, si) => {
         const m = miniOf(s), mt = medalTimes(s), bs = b[s.id];
         h += '<div class="panel stg"><canvas width="152" height="152" data-mini="' + s.id + '"></canvas><div class="mid"><span class="pix ss">SS' + (si + 1) + ' · ' + kmOf(m.len).toFixed(1) + ' km</span><b>' + s.name + '</b><div class="meta">' + TOD_NAME[s.tod] + ' · ' + WX_NAME[s.weather] + ' · ' + s.blurb + '</div>' +
           '<div class="best num">' + (bs ? medalDot(bs.medal) + fmtTime(bs.t) : '<span style="color:var(--mute)">Not driven</span>') + '</div>' +
-          '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div></div>' +
+          '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div><div class="tg num"><span style="color:var(--sun)">WR ' + (wrs[s.id] ? fmtTime(wrs[s.id].t) + ' · ' + mpEsc(wrs[s.id].name) : 'none yet') + '</span></div></div>' +
           '<button class="btn go sm" data-a="drive" data-v="' + s.id + '">Drive</button></div>';
       });
-      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + car.name + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' +
+      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + car.name + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' + ghostPanel() +
+        '<button class="btn sm" data-a="lb" data-v="' + c.stages[0].id + '">Leaderboards</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
         (rb && rb.complete ? '<p class="note">' + (rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length ? COUNTRIES[ci + 1].name + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? COUNTRIES[ci + 1].name : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
       return h;
@@ -3733,12 +4034,22 @@ const UI = (() => {
     garage(from) {
       if (from) { garageFrom = from; garageIdx = Math.max(0, CARS.findIndex(c => c.id === Save.d.car)); }
       const c = CARS[garageIdx], owned = !!Save.d.owned[c.id], cur = Save.d.car === c.id, p = Save.d.paint[c.id] || 0;
+      const isC = typeof p === 'string' && !!parseLook(p), lk = parseLook(Save.d.look[c.id]) || (isC && parseLook(p)) || lookFrom(c, isC ? 0 : p);
+      const sws = (key, cur) => '<div class="sw2">' + LOOK_COLS.map((col, i) => '<button class="swatch' + (cur === col ? ' on' : '') + '" data-a="lk" data-k="' + key + '" data-v="' + i + '" aria-label="Colour ' + (i + 1) + '" style="background:' + cssCol(col) + '"></button>').join('') + '</div>';
+      const srow = (label, inner) => '<div class="srow"><span>' + label + '</span>' + inner + '</div>';
+      const shop = !owned ? '<div class="panel shop"><p class="note" style="margin:0">Buy this car to open its paint shop.</p></div>' : '<div class="panel shop"><div class="shead"><h3>Paint shop</h3>' + (isC ? '<span class="chip good">Custom paint on</span>' : '<button class="btn sm" data-a="lkon">Use custom paint</button>') + '</div>' +
+        srow('Body', sws('b', lk.b)) + srow('Accent', sws('a', lk.a)) +
+        (c.buggy ? '' : srow('Livery', '<div class="chips">' + LOOK_STYLES.map((s, i) => '<button class="tog' + (lk.s === s[0] ? ' on' : '') + '" data-a="lk" data-k="s" data-v="' + i + '">' + s[1] + '</button>').join('') + '</div>')) +
+        srow('Rims', '<div class="chips">' + LOOK_RIM_NAMES.map((nm, i) => '<button class="tog' + (lk.r === i ? ' on' : '') + '" data-a="lk" data-k="r" data-v="' + i + '"><i class="rimdot" style="background:' + cssCol(LOOK_RIMS[i]) + '"></i>' + nm + '</button>').join('') + '</div>') +
+        srow('Stickers', '<div class="chips">' + STICKERS.filter(s => !c.buggy || s[0] === 64).map(s => '<button class="tog' + (lk.k & s[0] ? ' on' : '') + '" data-a="lk" data-k="k" data-v="' + s[0] + '" aria-pressed="' + !!(lk.k & s[0]) + '">' + s[1] + '</button>').join('') + '</div>') +
+        (lk.k & 1 && !c.buggy ? srow('Number', '<div class="numpick"><button class="tog" data-a="lk" data-k="n" data-v="-1" aria-label="Lower number">−</button><b>' + lk.n + '</b><button class="tog" data-a="lk" data-k="n" data-v="1" aria-label="Higher number">+</button><button class="tog" data-a="lk" data-k="n" data-v="10">+10</button></div>') : '') +
+        '<p class="note" style="margin:0">Custom paint is free. Friends see it in rooms, and everyone sees it on your record ghosts.</p></div>';
       const st = (label, v) => '<div class="stat"><span>' + label + '</span><div class="tr"><i style="width:' + Math.round(clamp(v, 0.05, 1) * 100) + '%"></i></div></div>';
       return '<section class="screen">' + bar('Garage', garageFrom === 'rally' ? 'rally' : garageFrom === 'lobby' ? 'lobby' : 'title') + '<div class="scroll"><div class="wrap"><div class="gar"><div class="turn"><button class="arr" data-a="gprev" aria-label="Previous car">' + ICON_BACK + '</button><canvas id="turn" width="96" height="72"></canvas><button class="arr" data-a="gnext" aria-label="Next car">' + ICON_FWD + '</button></div>' +
         '<div class="ginfo"><span class="pix" style="color:var(--hot)">' + (garageIdx + 1) + ' / ' + CARS.length + ' · ' + ({ fwd: 'Front-wheel drive', rwd: 'Rear-wheel drive', awd: 'All-wheel drive' })[c.drive] + '</span><h3>' + c.name + '</h3><p>' + c.tag + '</p>' +
         st('Power', (c.power - 0.7) / 0.55) + st('Top speed', (c.top - 0.75) / 0.38) + st('Grip', (c.grip - 0.85) / 0.25) + st('Steering', (c.steer - 0.85) / 0.3) + st('Loose ground', (c.loose - 0.85) / 0.47) +
-        '<div class="sw">' + c.paints.map((pt, i) => '<button class="swatch' + (i === p ? ' on' : '') + '" data-a="paint" data-v="' + i + '" aria-label="Paint ' + (i + 1) + '" style="background:' + cssCol(pt.body) + '"><i style="background:' + cssCol(pt.acc) + '"></i></button>').join('') + '</div>' +
-        '<div class="acts">' + (owned ? '<button class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div></div></div></div></section>';
+        '<div class="sw">' + c.paints.map((pt, i) => '<button class="swatch' + (i === p ? ' on' : '') + '" data-a="paint" data-v="' + i + '" aria-label="Paint ' + (i + 1) + '" style="background:' + cssCol(pt.body) + '"><i style="background:' + cssCol(pt.acc) + '"></i></button>').join('') + (Save.d.look[c.id] ? '<button class="swatch' + (isC ? ' on' : '') + '" data-a="lkon" aria-label="Custom paint" style="background:' + cssCol(lk.b) + '"><i style="background:' + cssCol(lk.a) + '"></i></button>' : '') + '</div>' +
+        '<div class="acts">' + (owned ? '<button class="btn go" data-a="gselect"' + (cur ? ' disabled' : '') + '>' + (cur ? 'Your car' : 'Drive this car') + '</button>' : '<button class="btn go" data-a="gbuy"' + (Save.d.credits >= c.price ? '' : ' disabled') + '>Buy<small>' + fmtCr(c.price) + ' credits' + (Save.d.credits >= c.price ? '' : ' · ' + fmtCr(c.price - Save.d.credits) + ' short') + '</small></button>') + '</div></div></div>' + shop + '</div></div></section>';
     },
     settings(from) {
       if (from) settingsFrom = from;
@@ -3751,13 +4062,16 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Pace notes</b><span>Arrows for the corners ahead: 1 is tightest, 6 is flat</span></div>' + seg('notes', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Camera</b><span>Fixed keeps north up and leans a little with the car. Steady follows the road. Tight stays locked behind the car</span></div>' + seg('cam', [['fixed', 'Fixed'], ['chase', 'Steady'], ['tight', 'Tight']]) + '</div>' +
         '<div class="panel opt"><div><b>Auto accelerate</b><span>The car drives itself forward. You steer and brake</span></div><div class="seg">' + [[1, 'On'], [0, 'Off']].map(o => '<button data-a="set" data-k="auto" data-v="' + o[0] + '" class="' + (auto === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div></div>' +
-        '<div class="panel opt"><div><b>Ghost car</b><span>Race your own best run</span></div>' + seg('ghost', [[1, 'On'], [0, 'Off']]) + '</div>' +
+        '<div class="panel opt"><div><b>Ghost car</b><span>Race your own best run, or the world record</span></div>' + seg('ghost', [[0, 'Off'], [1, 'Mine'], [2, 'WR']]) + '</div>' +
+        '<div class="panel opt"><div><b>Driver name</b><span>Shown on the leaderboard and in rooms</span></div><input id="nickset" class="codein" style="max-width:200px;font-size:22px;letter-spacing:.02em;height:44px;flex:1 1 140px" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Driver name"></div>' +
+        '<div class="panel opt" style="flex-wrap:wrap"><div><b>Online save</b><span>' + (Online.ok ? 'Progress backs up online after every save. To carry it to another device or browser, enter this code there.' : 'The save server can’t be reached right now. Progress still saves in this browser.') + '</span></div>' + (Online.ok ? '<div class="savecode"><b class="num">' + Online.code() + '</b><button class="btn sm" data-a="copycode">Copy</button></div>' : '') + '</div>' +
+        (Online.ok && settingsFrom !== 'pause' ? '<div class="panel opt" style="flex-wrap:wrap"><div><b>Load a save code</b><span>' + (restoreMsg ? mpEsc(restoreMsg) : 'Replaces the progress on this device with the progress saved under that code.') + '</span></div><div class="mprow" style="flex:1 1 280px"><input id="restorein" class="codein" style="font-size:20px;letter-spacing:.08em;height:44px" maxlength="19" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Save code">' + (confirmRestore ? '<button class="btn sm" style="background:var(--bad);border-color:var(--bad);color:#2a0606" data-a="restore">Replace</button>' : '<button class="btn sm" data-a="askrestore">Load</button>') + '</div></div>' : '') +
         '<div class="panel opt"><div><b>Speed in</b></div>' + seg('mph', [[0, 'km/h'], [1, 'mph']]) + '</div>' +
         '<div class="panel opt"><div><b>Vibration</b><span>On phones that support it</span></div>' + seg('vib', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Shadows</b><span>Turn off if the game runs slowly</span></div>' + seg('gfx', [[1, 'On'], [0, 'Off']]) + '</div>' +
         '<div class="panel opt"><div><b>Full screen</b></div><button class="btn sm" data-a="full">Toggle</button></div>' +
         (settingsFrom === 'pause' ? '' : '<div class="panel opt"><div><b>Erase progress</b><span>' + (confirmReset ? 'This deletes every time, medal, car and credit.' : 'Start the championship again from nothing') + '</span></div>' + (confirmReset ? '<button class="btn sm" data-a="noerase">Keep</button><button class="btn sm" style="background:var(--bad);border-color:var(--bad);color:#2a0606" data-a="erase">Erase</button>' : '<button class="btn sm" data-a="askerase">Erase</button>') + '</div>') +
-        '<p class="note" style="padding:6px 14px">Progress saves in this browser after every stage' + (Save.cloud && Save.cloud.on ? ', and to your Claude account so other devices can pick it up.' : '.') + '</p></div></div></section>';
+        '<p class="note" style="padding:6px 14px">Progress saves in this browser after every stage' + (Online.ok ? ' and backs up online under your save code.' : '.') + '</p></div></div></section>';
     },
     help(stageId) {
       const auto = set().auto == null ? touchMode : !!set().auto;
@@ -3781,7 +4095,7 @@ const UI = (() => {
       if (o.champion) news += '<div class="news">You are the Dustline champion.</div>';
       const nextM = o.medal < 3 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
       const nxt = nextAfter(st);
-      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">SS' + (st.si + 1) + ' · ' + st.name + ' · ' + c.name + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span></div></div>' + news +
+      return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">SS' + (st.si + 1) + ' · ' + st.name + ' · ' + c.name + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span>' + (o.wpos ? '<span class="chip gold wchip">World #' + o.wpos + '</span>' : '') + '</div></div>' + news +
         '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + p[0] + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button class="btn go" data-a="drive" data-v="' + nxt.id + '">Next stage<small>' + nxt.name + '</small></button>' : '<button class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button class="btn" data-a="drive" data-v="' + st.id + '">Retry</button></div></div></div></div></div></section>';
     },
@@ -3814,6 +4128,27 @@ const UI = (() => {
         '<p class="note">' + (me ? 'You are the host.' : 'The host picks the stage.') + ' Anyone with the code can join.</p></div></div></div></div></section>';
       return h;
     },
+    lb(v) {
+      if (v && STAGE_BY_ID[v]) lbStage = v;
+      if (!lbStage || !STAGE_BY_ID[lbStage]) lbStage = (lastStage || nextStage()).id;
+      const st = STAGE_BY_ID[lbStage], c = st.country, wrs = Online.wrs(), rows = Online.board(lbStage), mine = Save.d.best[lbStage];
+      let tbl;
+      if (!Online.ok) tbl = '<p class="note">The leaderboard can’t be reached right now. Your times still save on this device.</p>';
+      else if (rows === null) tbl = '<p class="note">Loading times…</p>';
+      else if (rows === false) tbl = '<p class="note">Could not load the times. Check your connection and try again.</p>';
+      else if (!rows.length) tbl = '<p class="note">No times yet. Drive it and the record is yours.</p>';
+      else {
+        const lead = rows[0].t; let prev = 0;
+        tbl = '<table class="board"><tbody>' + rows.map(r => { const gap = r.pos > prev + 1 ? '<tr><td colspan="4" style="text-align:center;color:var(--mute)">…</td></tr>' : ''; prev = r.pos; return gap + '<tr class="' + (r.me ? 'you' : '') + '"><td>' + r.pos + '</td><td>' + mpEsc(r.name) + ' <span style="opacity:.6;font-size:12px">' + mpEsc((CAR_BY_ID[r.car] || CARS[0]).name) + '</span></td><td class="t">' + fmtTime(r.t) + '</td><td class="g">' + (r.pos > 1 ? '+' + (r.t - lead).toFixed(2) : '') + '</td></tr>'; }).join('') + '</tbody></table>' +
+          '<p class="note">' + rows[0].total + (rows[0].total == 1 ? ' driver' : ' drivers') + ' on this stage. Each driver’s best time counts.</p>';
+      }
+      return '<section class="screen">' + bar('Leaderboard', lbFrom) + '<div class="scroll"><div class="wrap">' +
+        '<div class="tabs">' + COUNTRIES.map(cc => '<button class="tog' + (cc === c ? ' on' : '') + '" data-a="lb" data-v="' + cc.stages[0].id + '">' + cc.name + '</button>').join('') + '</div>' +
+        '<div class="lbst">' + c.stages.map(s => { const w = wrs[s.id]; return '<button class="panel lbs' + (s.id === lbStage ? ' on' : '') + '" data-a="lb" data-v="' + s.id + '"><span class="pix ss" style="color:var(--hot)">SS' + (s.si + 1) + '</span><b>' + s.name + '</b><span>' + (w ? 'WR ' + fmtTime(w.t) + ' · ' + mpEsc(w.name) : 'No record yet') + '</span></button>'; }).join('') + '</div>' +
+        '<div class="cols"><div class="panel side"><h3>SS' + (st.si + 1) + ' ' + st.name + ' · ' + c.name + '</h3>' + tbl + '</div><div style="display:flex;flex-direction:column;gap:10px">' +
+        '<div class="panel side"><h3>Your best</h3><div class="num" style="font-family:var(--disp);font-weight:800;font-size:30px">' + (mine ? fmtTime(mine.t) : '<span style="color:var(--mute);font-size:18px">Not driven yet</span>') + '</div><p class="note">You race as <b>' + mpEsc(MP.nick()) + '</b>. Change your name in Settings.</p></div>' + ghostPanel() +
+        (unlocked(st.ci) ? '<button class="btn go" data-a="drive" data-v="' + st.id + '">Drive this stage</button>' : '<p class="note">Open ' + c.name + ' in the championship to drive this stage.</p>') + '</div></div></div></div></section>';
+    },
     mpresults(o) {
       const st = G.W.stage, rows = MP.board(), mine = rows.findIndex(r => r.you) + 1;
       const tbl = '<table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td><span class="fl"><i style="background:' + r.col + '"></i></span>' + mpEsc(r.name) + '</td><td class="t">' + (r.t != null ? fmtTime(r.t) : r.out ? 'Retired' : 'On stage ' + Math.round((r.p || 0) * 100) + '%') + '</td><td class="g">' + (r.gap > 0 ? '+' + r.gap.toFixed(2) : '') + '</td></tr>').join('') + '</tbody></table>';
@@ -3826,7 +4161,10 @@ const UI = (() => {
     rally(ci) { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); },
     mp() { const nk = $('nickin'); if (nk) { nk.value = MP.nick(); nk.addEventListener('change', () => { MP.setNick(nk.value); nk.value = MP.nick(); }); nk.addEventListener('keydown', (e) => { if (e.key === 'Enter') nk.blur(); }); } const i = $('codein'); if (i) { i.value = codeDraft; i.addEventListener('input', () => { codeDraft = i.value; }); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); act('mpjoin'); } }); } },
     lobby() { document.querySelectorAll('[data-mini]').forEach(cv => drawMini(cv, STAGE_BY_ID[cv.dataset.mini], 14, 4)); drawCar($('pickcar'), Save.d.car, Save.d.paint[Save.d.car] || 0, 0.5); MP.lobbyPresence(); },
-    settings() { const v = $('vol'); v.addEventListener('input', () => { set().vol = +v.value; Audio2.setVol(+v.value); Save.store(); }); },
+    settings() {
+      const nk = $('nickset'); if (nk) { nk.value = MP.nick(); nk.addEventListener('change', () => { MP.setNick(nk.value); nk.value = MP.nick(); Online.push(); }); nk.addEventListener('keydown', (e) => { if (e.key === 'Enter') nk.blur(); }); }
+      const ri = $('restorein'); if (ri) { ri.value = restoreDraft; ri.addEventListener('input', () => { restoreDraft = ri.value; if (confirmRestore) { confirmRestore = false; } }); ri.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(confirmRestore ? 'restore' : 'askrestore'); }); }
+      const v = $('vol'); v.addEventListener('input', () => { set().vol = +v.value; Audio2.setVol(+v.value); Save.store(); }); },
   };
   function nextAfter(st) {
     const c = st.country;
@@ -3836,6 +4174,11 @@ const UI = (() => {
   }
 
   // ----- actions -----
+  function keepScroll(fn, keep) {
+    const sc = document.querySelector('#ui .scroll'), top = keep && sc ? sc.scrollTop : 0;
+    fn();
+    if (keep && top) { const s2 = document.querySelector('#ui .scroll'); if (s2) s2.scrollTop = top; }
+  }
   function act(a, v, el) {
     Audio2.init();
     switch (a) {
@@ -3864,6 +4207,33 @@ const UI = (() => {
       case 'restart': startStage(G.W.stage.id); break;
       case 'quit': if (G.mp) { act('lobby'); break; } show('rally', G.W.stage.ci); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
+      case 'lb': Audio2.click(); if (screen !== 'lb') lbFrom = screen === 'rally' ? 'rallies' : 'title'; keepScroll(() => show('lb', v), screen === 'lb'); break;
+      case 'gmode': set().ghost = clamp(+v | 0, 0, 2); Save.store(); Audio2.click(); keepScroll(() => screen === 'rally' ? show('rally', curCountry) : show(screen), true); break;
+      case 'lk': case 'lkon': {
+        const c = CARS[garageIdx];
+        if (!Save.d.owned[c.id]) { Audio2.deny(); toast('Buy this car to paint it'); break; }
+        const p0 = Save.d.paint[c.id] || 0, l = parseLook(Save.d.look[c.id]) || parseLook(p0) || lookFrom(c, typeof p0 === 'number' ? p0 : 0), k = el && el.dataset.k, n = +v;
+        if (a === 'lk') {
+          if (k === 'b' && LOOK_COLS[n] != null) l.b = LOOK_COLS[n];
+          else if (k === 'a' && LOOK_COLS[n] != null) l.a = LOOK_COLS[n];
+          else if (k === 's') l.s = (LOOK_STYLES[n] || LOOK_STYLES[0])[0];
+          else if (k === 'r') l.r = clamp(n | 0, 0, 4);
+          else if (k === 'k') l.k ^= (n & 127);
+          else if (k === 'n') l.n = ((l.n - 1 + n) % 99 + 99) % 99 + 1;
+        }
+        const s = lookStr(l); Save.d.look[c.id] = s; Save.d.paint[c.id] = s; Save.store(); Audio2.click();
+        keepScroll(() => show('garage'), true);
+      } break;
+      case 'copycode': try { navigator.clipboard.writeText(Online.code()).then(() => toast('Save code copied'), () => toast(Online.code())); } catch (e) { toast(Online.code()); } break;
+      case 'askrestore': {
+        const cd = String(restoreDraft).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!/^[A-Z2-9]{16}$/.test(cd)) { restoreMsg = 'A save code is 16 letters and numbers, like ABCD-EFGH-JKLM-NPQR.'; confirmRestore = false; Audio2.deny(); }
+        else { restoreMsg = 'Tap Replace to load that save. The progress on this device will be replaced.'; confirmRestore = true; Audio2.click(); }
+        keepScroll(() => show('settings'), true);
+      } break;
+      case 'restore': confirmRestore = false; restoreMsg = 'Loading…'; keepScroll(() => show('settings'), true);
+        Online.restore(restoreDraft).then(err => { restoreMsg = err || ''; if (!err) { restoreDraft = ''; applySettings(); toast('Progress loaded'); show('title'); } else if (screen === 'settings') keepScroll(() => show('settings'), true); });
+        break;
       case 'mp': Audio2.click(); MP.err = ''; if (MP.avail === null) MP.init(); show(MP.room ? 'lobby' : 'mp'); break;
       case 'mpcreate': Audio2.click(); MP.join(MP.newCode()).then(ok => { if (ok && screen === 'mp') show('lobby'); }); show('mp'); break;
       case 'mpjoin': { const c = MP.clean(codeDraft); if (!c) { Audio2.deny(); toast('Type a room code'); break; } Audio2.click(); MP.join(c).then(ok => { if (ok && screen === 'mp') { codeDraft = ''; show('lobby'); } }); show('mp'); } break;
@@ -3895,12 +4265,12 @@ const UI = (() => {
     $('l-ss').textContent = st.country.rally + ' · SS' + (st.si + 1) + ' · ' + kmOf(miniOf(st).len).toFixed(1) + ' km · ' + TOD_NAME[st.tod] + ' · ' + WX_NAME[st.weather];
     $('l-name').textContent = st.name; $('l-blurb').textContent = st.blurb; $('l-bar').style.width = '0'; $('loading').hidden = false;
     Audio2.music(false); Audio2.silence();
-    const g = set().ghost && !mp ? Save.ghost(id) : null;
+    const gm = mp ? 0 : (set().ghost | 0);
     const same = G.W && G.W.stage.id === id && G.W.bakedAll;
     const done = () => {
       $('loading').hidden = true; $('hud').hidden = false;
       noteIdx = 0; saidTo = -1; voiced = -1; noteKey = ''; lastSurf = -1; surfT = 0; deltaT = 0;
-      $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true;
+      $('h-notes').innerHTML = ''; $('h-delta').hidden = true; $('h-count').hidden = true; $('h-wrong').hidden = true; $('h-lights').hidden = true;
       $('h-ss').textContent = 'SS' + (st.si + 1) + ' ' + st.name;
       // split ticks on the progress bar
       const tr = G.W.track, pr = $('h-prog'); pr.querySelectorAll('b').forEach(b => b.remove());
@@ -3911,7 +4281,9 @@ const UI = (() => {
       $('h-mp').hidden = !G.mp; $('h-wait').hidden = true;
       if (G.mp) MP.loaded();
     };
-    loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: g }).then(done);
+    const go = (g) => loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: g }).then(done);
+    if (gm === 2 && Online.ok) Promise.race([Online.wrGhost(id), new Promise(r => setTimeout(() => r(null), 4000))]).then(w => go(w || Save.ghost(id)));
+    else go(gm ? Save.ghost(id) : null);
   }
   function pause() { if (G.state !== 'race' || G.run.state === 'done') return; G.state = 'paused'; Audio2.silence(); show('pause'); }
   function resume() { if (G.state !== 'paused') return; show(''); G.state = 'race'; G.last = performance.now(); }
@@ -3951,6 +4323,11 @@ const UI = (() => {
     const kmh = car.speed / 7.5 * 3.6;
     $('h-speed').textContent = Math.round(set().mph ? kmh * 0.621 : kmh);
     $('h-gear').textContent = car.vf < -2 ? 'R' : car.gear;
+    {
+      const hl = $('h-lights');
+      if (!G.attract && run.state === 'count') { const lit = G.mp && MP.hold ? 0 : lightsLit(run.count); hl.hidden = false; for (let k = 0; k < 5; k++) hl.children[k].className = k < lit ? 'on' : ''; }
+      else if (!hl.hidden) hl.hidden = true;
+    }
     if (G.mp && !G.attract) {
       const sd = MP.standing(); $('h-mp').textContent = 'P' + sd.pos + ' / ' + sd.n;
       const hw = $('h-wait');
@@ -3998,14 +4375,17 @@ const UI = (() => {
     // results after a breath
     if (run.state === 'done' && results && run.doneT > 1.7 && screen === '') { show(G.mp ? 'mpresults' : 'results', results); if (results.medal) Audio2.medal(results.medal); }
   };
-  U.count = (n) => { const e = $('h-count'); e.hidden = false; e.textContent = n === 0 ? 'GO' : n; e.className = n === 0 ? 'go pop' : 'pop'; void e.offsetWidth; countT = n === 0 ? 0.9 : 1.2; };
+  U.count = (n) => { if (n !== 0) return; const e = $('h-count'); e.hidden = false; e.textContent = 'GO'; e.className = n === 0 ? 'go pop' : 'pop'; void e.offsetWidth; countT = n === 0 ? 0.9 : 1.2; };
   U.split = (run, i) => {
     const best = Save.d.best[run.W.stage.id], e = $('h-delta'), t = run.splitT[i];
     if (best && best.splits && best.splits[i] != null) { const d = t - best.splits[i]; e.textContent = fmtDelta(d); e.className = d <= 0 ? 'good' : 'bad'; }
     else { e.textContent = 'Split ' + (i + 1); e.className = 'neu'; }
     e.hidden = false; deltaT = 3.2;
   };
-  U.finish = (run) => { if (G.attract) return; results = bankRun(run); if (G.mp) MP.sendNow(); $('h-notes').innerHTML = ''; noteKey = ''; toast('Finish'); Audio2.call([results.medal === 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']); };
+  U.finish = (run) => { if (G.attract) return; results = bankRun(run); if (G.mp) MP.sendNow();
+    { const fin = results, sid = run.W.stage.id, carId = run.car.spec.id, pnt = Save.d.paint[carId] || 0;
+      (fin.newBest ? Online.submit(sid, run.finishT, carId, pnt, packGhost(run.rec)) : Online.boardNow(sid).then(rows => { const me = rows && rows.find(r => r.me); return me ? me.pos : null; }))
+        .then(pos => { if (!pos || results !== fin) return; fin.wpos = pos; const sub = document.querySelector('#ui .rtime .sub'); if (sub && screen === 'results' && !sub.querySelector('.wchip')) { const s = document.createElement('span'); s.className = 'chip gold wchip'; s.textContent = 'World #' + pos; sub.appendChild(s); } }); } $('h-notes').innerHTML = ''; noteKey = ''; toast('Finish'); Audio2.call([results.medal === 3 ? 'done_gold' : results.newBest && results.prev != null ? 'done_best' : results.medal === 2 ? 'done_silver' : results.medal === 1 ? 'done_bronze' : 'done_ok']); };
   function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); toastT = 1.8; }
   U.toast = toast;
   U.haptic = (ms) => { if (set().vib && touchMode && navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) { /* no haptics */ } } };
@@ -4090,6 +4470,8 @@ const UI = (() => {
   U.boot = () => {
     MP.onChange = U.mpChanged; MP.init();
     Save.load();
+    Online.onChange = () => { if (screen === 'lb') keepScroll(() => show('lb'), true); else if (screen === 'rally') keepScroll(() => show('rally', curCountry), true); };
+    Online.init(() => { applySettings(); if (screen === 'title') show('title'); else toast('Progress loaded from your save code'); });
     bindInput();
     applySettings();
     show('title');
@@ -4166,7 +4548,7 @@ function loadStage(stageId, carId, paint, opts) {
           prog(0.75 + 0.25 * k / list.length, 'Painting the ground');
           if (k < list.length) return setTimeout(gen, 0);
           G.ghost = null; G.ghostRec = null;
-          if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0) }; } }
+          if (opts.ghost) { const rec = unpackGhost(opts.ghost.data); if (rec) { G.ghostRec = rec; G.ghost = { x: rec[0] / 2, y: rec[1] / 2, a: rec[2] / 100, model: carModel(opts.ghost.car || carId, opts.ghost.paint || 0), label: opts.ghost.label || '' }; } }
           G.state = opts.attract ? 'attract' : 'race';
           resolve(W);
         };
