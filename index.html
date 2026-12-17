@@ -3008,7 +3008,7 @@ function renderFrame(G, dt) {
   const car = run.car;
   const csx = scrX(car.x, car.y), csy = scrY(car.x, car.y);
   _item[n] = -1; _dx[n] = csx; _dy[n] = csy; _key[n] = csy + 3; _ord[n] = n; n++;
-  const mpr = MP.visible();
+  const mpr = MP.visible().concat(AI.visible());
   for (let j = 0; j < mpr.length; j++) { const r = mpr[j]; _item[n] = -10000 - j; _dx[n] = scrX(r.x, r.y); _dy[n] = scrY(r.x, r.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
   if (G.ghost) { const g = G.ghost; _item[n] = -2; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
   for (let i = 0; i < debris.length; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
@@ -3388,7 +3388,7 @@ const UNLOCK_POS = 5;
 function defaultSave() {
   return {
     v: 1, credits: 0, owned: { pikku: 1 }, car: 'pikku', paint: {}, best: {}, paidMedal: {}, paidRally: {}, seen: {}, scoreV: 3, open: 0,
-    set: { vol: 0.8, music: 1, voice: 1, notes: 1, cam: 'fixed', camV: 2, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1 },
+    set: { vol: 0.8, music: 1, voice: 1, notes: 1, cam: 'fixed', camV: 2, auto: null, vib: 1, gfx: 1, mph: 0, ghost: 1, steer: 'buttons', assist: 1, aiN: 0, aiLv: 1 },
     stats: { runs: 0, dist: 0, air: 0, hits: 0, time: 0 }, stamp: 0, look: {}, lbSync: 0,
   };
 }
@@ -3662,6 +3662,100 @@ const Online = {
   },
 };
 
+// ==== 67_ai.js ====
+// ---------- AI rivals: robot drivers on the stage with you ----------
+// Each one is a full car on the same physics as yours, steered by the robot driver.
+// Like rooms, cars pass through each other: the clock decides.
+// Speeds measured against par: Easy lands between bronze and silver pace, Medium around gold, Hard at or under par.
+const AI_LEVELS = [
+  { name: 'Easy', slots: [['pikku', 0.40, 0.16], ['pikku', 0.44, 0.14], ['pikku', 0.48, 0.13], ['tundra', 0.40, 0.16], ['pikku', 0.52, 0.12]] },
+  { name: 'Medium', slots: [['volpe', 0.58, 0.10], ['volpe', 0.64, 0.08], ['pikku', 0.62, 0.09], ['volpe', 0.70, 0.06], ['tundra', 0.50, 0.12]] },
+  { name: 'Hard', slots: [['kestrel', 0.70, 0.06], ['kestrel', 0.78, 0.04], ['sabre', 0.70, 0.05], ['kestrel', 0.86, 0.03], ['hopper', 0.75, 0.05]] },
+];
+const AI_DRIVERS = [['Mika Rautio', 'fi'], ['Lena Varga', 'it'], ['Tomas Ekholm', 'se'], ['Aiko Mori', 'jp'], ['Rafael Duarte', 'ma'], ['Nia Owusu', 'ke'], ['Pieter Kroon', 'wa'], ['Sara Lindqvist', 'se']];
+const AI_COLS = ['#49b8d8', '#9be04a', '#c77dff', '#ffd23f', '#ff6fa0'];
+// AI cars make no sound and move no camera, but a cone they hit still goes flying
+const AI_FX = {
+  beep() {}, split() {}, finish() {}, msg() {}, land() {}, jump() {}, splash() {}, crash() {},
+  knock(run, o, car) {
+    const W = run.W, m = W.models[W.om[o]];
+    bakeModel(m, m.Nang);
+    const a = Math.random() * TAU;
+    debris.push({ m, x: W.ox[o], y: W.oy[o], z: 1, vx: car.vx * 0.9 + Math.cos(a) * 40, vy: car.vy * 0.9 + Math.sin(a) * 40, vz: 90 + Math.random() * 80, rot: W.orot[o], w: (Math.random() - 0.5) * 14, life: 2.2 });
+    if (debris.length > 24) debris.shift();
+  },
+};
+const AI = {
+  cars: [],
+  wanted() { const s = Save.d.set; return (s.aiN | 0) > 0; },
+  setup(W) {
+    this.cars = [];
+    if (!this.wanted() || G.mp || G.attract) return;
+    const s = Save.d.set, n = clamp(s.aiN | 0, 1, 5), lv = AI_LEVELS[clamp(s.aiLv == null ? 1 : s.aiLv | 0, 0, 2)];
+    const rnd = mulberry32((Date.now() & 0xffffff) ^ (W.stage.no * 7919));
+    const slots = lv.slots.slice().sort(() => rnd() - 0.5), names = AI_DRIVERS.slice().sort(() => rnd() - 0.5);
+    const tr = W.track, wStart = tr.w[clamp(tr.startI - 9, 0, tr.n - 1)];
+    for (let j = 0; j < n; j++) {
+      const [carId, skill, lag] = slots[j % slots.length], paint = Math.floor(rnd() * 5);
+      const run = makeRun(W, carId, paint);
+      run.botLag = lag * (0.9 + rnd() * 0.2);
+      // a two-wide grid behind you; each clock is taken from the moment the car passes your start spot
+      const row = 1 + Math.floor(j / 2), lineFi = tr.startI - 9, car = run.car;
+      placeCar(W, car, lineFi - row * 34 / STEP);
+      const off = (j % 2 ? -1 : 1) * Math.min(6, Math.max(2, wStart - 10));
+      car.x += -Math.sin(car.a) * off; car.y += Math.cos(car.a) * off;
+      this.cars.push({ lineFi, lineT: null, run, inp: { steer: 0, thr: 0, brk: 0, hb: false }, skill: skill * (0.97 + rnd() * 0.06), name: names[j][0], flag: names[j][1], col: AI_COLS[j % AI_COLS.length], carName: CAR_BY_ID[carId].name, model: run.car.model, x: car.x, y: car.y, a: car.a, z: 0, p: 0 });
+    }
+  },
+  clear() { this.cars = []; },
+  timeOf(c) { return c.run.finishT - (c.lineT || 0); },
+  // one physics step, right after yours: the countdown runs in step with your own
+  step(run) {
+    for (const c of this.cars) {
+      if (c.run.state === 'count') c.run.count = run.count;
+      botDrive(c.run, c.skill, c.inp);
+      stepRun(c.run, c.inp, AI_FX);
+      if (c.lineT == null && c.run.state === 'run' && c.run.car.fi >= c.lineFi) c.lineT = c.run.t;
+    }
+  },
+  // once a picture: positions to draw, distance covered, dust behind the fast ones
+  update(dt) {
+    if (!this.cars.length || !G.W) return;
+    const tr = G.W.track;
+    for (const c of this.cars) {
+      const car = c.run.car;
+      c.x = car.x; c.y = car.y; c.a = car.a; c.z = car.z || 0;
+      c.p = c.run.state === 'done' ? 1 : clamp((car.fi - tr.startI) / (tr.finishI - tr.startI), 0, 1);
+      if (dt > 0 && SURFS[car.surf] && SURFS[car.surf].dust && car.speed > 50 && !car.air && Math.random() < 0.5) {
+        const ca = Math.cos(car.a), sa = Math.sin(car.a), side = Math.random() < 0.5 ? -5 : 5;
+        spawnP(0, car.x - ca * 11 - sa * side, car.y - sa * 11 + ca * side, 2, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, 14, 0.5 + Math.random() * 0.5, 2 + Math.random() * 2, 7, dustCol(G.W, car.surf));
+      }
+    }
+  },
+  visible() { return G.attract || G.mp ? [] : this.cars; },
+  // your place on the road: finished drivers by time, then by distance covered
+  standing() {
+    const run = G.run, tr = G.W.track;
+    const me = run.state === 'done' ? 2 - run.finishT / 1e5 : clamp((run.car.fi - tr.startI) / (tr.finishI - tr.startI), 0, 1);
+    let pos = 1;
+    for (const c of this.cars) if ((c.run.state === 'done' ? 2 - this.timeOf(c) / 1e5 : c.p) > me) pos++;
+    return { pos, n: this.cars.length + 1 };
+  },
+  board() {
+    const run = G.run, rows = [{ name: 'You', you: true, col: '#ff5a1f', car: run.car.spec.name, t: run.state === 'done' ? run.finishT : null, p: 1 }];
+    for (const c of this.cars) rows.push({ name: c.name, flag: c.flag, col: c.col, car: c.carName, t: c.run.state === 'done' ? this.timeOf(c) : null, p: c.p });
+    const score = (r) => r.t != null ? r.t : 1e6 - r.p;
+    rows.sort((a, b) => score(a) - score(b));
+    const lead = rows[0].t;
+    rows.forEach((r, i) => { r.pos = r.t != null ? i + 1 : '–'; r.gap = r.t != null && lead != null ? r.t - lead : 0; });
+    return rows;
+  },
+  boardHtml() {
+    const rows = this.board(), lv = AI_LEVELS[clamp(Save.d.set.aiLv == null ? 1 : Save.d.set.aiLv | 0, 0, 2)];
+    return '<h3>Race vs AI · ' + lv.name + '</h3><table class="board"><tbody>' + rows.map(r => '<tr class="' + (r.you ? 'you' : '') + '"><td>' + r.pos + '</td><td><span class="fl"><i style="background:' + r.col + '"></i></span>' + r.name + ' <span style="opacity:.6;font-size:12px">' + r.car + '</span></td><td class="t">' + (r.t != null ? fmtTime(r.t) : 'On stage ' + Math.round(r.p * 100) + '%') + '</td><td class="g">' + (r.gap > 0 ? '+' + r.gap.toFixed(2) : '') + '</td></tr>').join('') + '</tbody></table>';
+  },
+};
+
 // ==== 68_mp.js ====
 // ---------- online multiplayer: rooms, lobby, live rivals ----------
 // Everyone in a room code shares one named room. Each driver keeps their own state in presence
@@ -3880,7 +3974,7 @@ const MP = {
   },
   visible() { return G.mp && !G.attract && this.raceSeq ? Array.from(this.rivals.values()).filter(r => r.model && r.buf.length) : []; },
   drawTags(ctx) {
-    const rs = this.visible().slice();
+    const rs = this.visible().concat(AI.visible());
     if (G.ghost && G.ghost.label && !G.attract && G.run && G.run.state !== 'done') rs.push({ x: G.ghost.x, y: G.ghost.y, z: 0, name: G.ghost.label, col: '#f2c230' });
     if (!rs.length) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3924,7 +4018,7 @@ window.addEventListener('pagehide', () => { if (MP.room) { try { MP.room.leave()
 const UI = (() => {
   const $ = (id) => document.getElementById(id);
   const U = {};
-  let lbStage = null, lbFrom = 'title', restoreDraft = '', restoreMsg = '', confirmRestore = false;
+  let aiT = 0, lbStage = null, lbFrom = 'title', restoreDraft = '', restoreMsg = '', confirmRestore = false;
   let screen = '', touchMode = false, results = null, curCountry = 0, garageIdx = 0, garageFrom = 'title', settingsFrom = 'title', ang = 0;
   let noteIdx = 0, saidTo = -1, voiced = -1, noteKey = '', countT = 0, toastT = 0, deltaT = 0, surfT = 0, lastSurf = -1, mapBase = null, mapT = 0, lastStage = null, confirmReset = false;
   const keys = {}, tb = { left: 0, right: 0, brake: 0, gas: 0, hb: 0 };
@@ -3992,6 +4086,12 @@ const UI = (() => {
     const g = set().ghost | 0;
     return '<div class="panel side"><h3>Ghost car</h3><div class="seg" style="width:100%">' + [[0, 'Off'], [1, 'My best'], [2, 'World record']].map(o => '<button style="flex:1" data-a="gmode" data-v="' + o[0] + '" class="' + (g === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div><p class="note">' + (g === 2 ? 'The world record run drives beside you, tagged in gold. If a stage has no record yet you get your own best.' : g === 1 ? 'Your own best run drives beside you.' : 'No ghost on the stage.') + '</p></div>';
   };
+  const aiPanel = () => {
+    const s = set(), n = s.aiN | 0, lv = s.aiLv == null ? 1 : s.aiLv | 0;
+    return '<div class="panel side"><h3>AI rivals on the stage</h3><div class="seg" style="width:100%">' + [[0, 'Off'], [1, '1'], [3, '3'], [5, '5']].map(o => '<button style="flex:1" data-a="aiset" data-k="aiN" data-v="' + o[0] + '" class="' + (n === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>' +
+      (n ? '<div class="seg" style="width:100%;margin-top:8px">' + AI_LEVELS.map((L, i) => '<button style="flex:1" data-a="aiset" data-k="aiLv" data-v="' + i + '" class="' + (lv === i ? 'on' : '') + '">' + L.name + '</button>').join('') + '</div>' : '') +
+      '<p class="note">' + (n ? (n === 1 ? 'One robot driver starts' : n + ' robot drivers start') + ' on the grid behind you. Cars pass through each other. Your time still counts for medals, credits and the leaderboard.' : 'Drive alone against the clock, or add robot drivers to race on the road.') + '</p></div>';
+  };
   const SCREENS = {
     title() {
       const ns = nextStage(), mc = medalCount(), drove = Object.keys(Save.d.best).length;
@@ -4025,7 +4125,7 @@ const UI = (() => {
           '<div class="tg num"><span>' + medalDot(3) + ' ' + fmtTime(mt[2]) + '</span><span>' + medalDot(2) + ' ' + fmtTime(mt[1]) + '</span><span>' + medalDot(1) + ' ' + fmtTime(mt[0]) + '</span></div><div class="tg num"><span style="color:var(--sun)">WR ' + (wrs[s.id] ? fmtTime(wrs[s.id].t) + ' · ' + mpEsc(wrs[s.id].name) : 'none yet') + '</span></div></div>' +
           '<button class="btn go sm" data-a="drive" data-v="' + s.id + '">Drive</button></div>';
       });
-      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + car.name + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' + ghostPanel() +
+      h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + car.name + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' + aiPanel() + ghostPanel() +
         '<button class="btn sm" data-a="lb" data-v="' + c.stages[0].id + '">Leaderboards</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
         (rb && rb.complete ? '<p class="note">' + (rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length ? COUNTRIES[ci + 1].name + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? COUNTRIES[ci + 1].name : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
@@ -4063,6 +4163,8 @@ const UI = (() => {
         '<div class="panel opt"><div><b>Camera</b><span>Fixed keeps north up and leans a little with the car. Steady follows the road. Tight stays locked behind the car</span></div>' + seg('cam', [['fixed', 'Fixed'], ['chase', 'Steady'], ['tight', 'Tight']]) + '</div>' +
         '<div class="panel opt"><div><b>Auto accelerate</b><span>The car drives itself forward. You steer and brake</span></div><div class="seg">' + [[1, 'On'], [0, 'Off']].map(o => '<button data-a="set" data-k="auto" data-v="' + o[0] + '" class="' + (auto === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div></div>' +
         '<div class="panel opt"><div><b>Ghost car</b><span>Race your own best run, or the world record</span></div>' + seg('ghost', [[0, 'Off'], [1, 'Mine'], [2, 'WR']]) + '</div>' +
+        '<div class="panel opt"><div><b>AI rivals</b><span>Robot drivers on the stage with you</span></div>' + seg('aiN', [[0, 'Off'], [1, '1'], [3, '3'], [5, '5']]) + '</div>' +
+        ((s.aiN | 0) ? '<div class="panel opt"><div><b>AI difficulty</b><span>Easy is bronze-to-silver pace, Medium is around gold, Hard is at or under par</span></div>' + seg('aiLv', [[0, 'Easy'], [1, 'Medium'], [2, 'Hard']]) + '</div>' : '') +
         '<div class="panel opt"><div><b>Driver name</b><span>Shown on the leaderboard and in rooms</span></div><input id="nickset" class="codein" style="max-width:200px;font-size:22px;letter-spacing:.02em;height:44px;flex:1 1 140px" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Driver name"></div>' +
         '<div class="panel opt" style="flex-wrap:wrap"><div><b>Online save</b><span>' + (Online.ok ? 'Progress backs up online after every save. To carry it to another device or browser, enter this code there.' : 'The save server can’t be reached right now. Progress still saves in this browser.') + '</span></div>' + (Online.ok ? '<div class="savecode"><b class="num">' + Online.code() + '</b><button class="btn sm" data-a="copycode">Copy</button></div>' : '') + '</div>' +
         (Online.ok && settingsFrom !== 'pause' ? '<div class="panel opt" style="flex-wrap:wrap"><div><b>Load a save code</b><span>' + (restoreMsg ? mpEsc(restoreMsg) : 'Replaces the progress on this device with the progress saved under that code.') + '</span></div><div class="mprow" style="flex:1 1 280px"><input id="restorein" class="codein" style="font-size:20px;letter-spacing:.08em;height:44px" maxlength="19" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Save code">' + (confirmRestore ? '<button class="btn sm" style="background:var(--bad);border-color:var(--bad);color:#2a0606" data-a="restore">Replace</button>' : '<button class="btn sm" data-a="askrestore">Load</button>') + '</div></div>' : '') +
@@ -4096,7 +4198,7 @@ const UI = (() => {
       const nextM = o.medal < 3 ? 'Next: ' + MEDAL_NAMES[o.medal + 1].toLowerCase() + ' at ' + fmtTime(mt[o.medal]) : 'Every medal on this stage is yours';
       const nxt = nextAfter(st);
       return '<section class="screen">' + bar('Stage complete', 'rally') + '<div class="scroll"><div class="wrap"><div class="plate rtime"><span class="pix">SS' + (st.si + 1) + ' · ' + st.name + ' · ' + c.name + '</span><div class="big">' + fmtTime(o.t) + '</div><div class="sub">' + medalChip + delta + '<span class="chip">P' + o.stagePos + ' of 8</span>' + (o.wpos ? '<span class="chip gold wchip">World #' + o.wpos + '</span>' : '') + '</div></div>' + news +
-        '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + p[0] + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
+        (AI.cars.length ? '<div class="panel side" id="aiboard">' + AI.boardHtml() + '</div>' : '') + '<div class="res"><div class="panel side"><h3>Stage times</h3>' + boardRows(o.board, timeCells) + '</div><div style="display:flex;flex-direction:column;gap:10px"><div class="panel pay"><h3 class="pix" style="color:var(--mute);margin:0 0 4px;font-weight:400">Prize money</h3>' + o.pay.map(p => '<div><span>' + p[0] + '</span><span class="num">+' + fmtCr(p[1]) + '</span></div>').join('') + '<div><span>Total</span><span class="num">+' + fmtCr(o.credits) + ' CR</span></div></div><p class="note" style="margin:0">' + nextM + (G.run.penalty ? ' · includes ' + G.run.penalty + 's of penalties' : '') + '</p>' +
         '<div class="acts">' + (o.champion || o.seasonDone ? '<button class="btn go" data-a="champ">Season finale</button>' : nxt ? '<button class="btn go" data-a="drive" data-v="' + nxt.id + '">Next stage<small>' + nxt.name + '</small></button>' : '<button class="btn go" data-a="rally" data-v="' + st.ci + '">Rally board</button>') + '<button class="btn" data-a="drive" data-v="' + st.id + '">Retry</button></div></div></div></div></div></section>';
     },
     champ() {
@@ -4146,7 +4248,7 @@ const UI = (() => {
         '<div class="tabs">' + COUNTRIES.map(cc => '<button class="tog' + (cc === c ? ' on' : '') + '" data-a="lb" data-v="' + cc.stages[0].id + '">' + cc.name + '</button>').join('') + '</div>' +
         '<div class="lbst">' + c.stages.map(s => { const w = wrs[s.id]; return '<button class="panel lbs' + (s.id === lbStage ? ' on' : '') + '" data-a="lb" data-v="' + s.id + '"><span class="pix ss" style="color:var(--hot)">SS' + (s.si + 1) + '</span><b>' + s.name + '</b><span>' + (w ? 'WR ' + fmtTime(w.t) + ' · ' + mpEsc(w.name) : 'No record yet') + '</span></button>'; }).join('') + '</div>' +
         '<div class="cols"><div class="panel side"><h3>SS' + (st.si + 1) + ' ' + st.name + ' · ' + c.name + '</h3>' + tbl + '</div><div style="display:flex;flex-direction:column;gap:10px">' +
-        '<div class="panel side"><h3>Your best</h3><div class="num" style="font-family:var(--disp);font-weight:800;font-size:30px">' + (mine ? fmtTime(mine.t) : '<span style="color:var(--mute);font-size:18px">Not driven yet</span>') + '</div><p class="note">You race as <b>' + mpEsc(MP.nick()) + '</b>. Change your name in Settings.</p></div>' + ghostPanel() +
+        '<div class="panel side"><h3>Your best</h3><div class="num" style="font-family:var(--disp);font-weight:800;font-size:30px">' + (mine ? fmtTime(mine.t) : '<span style="color:var(--mute);font-size:18px">Not driven yet</span>') + '</div><p class="note">You race as <b>' + mpEsc(MP.nick()) + '</b>. Change your name in Settings.</p></div>' + aiPanel() + ghostPanel() +
         (unlocked(st.ci) ? '<button class="btn go" data-a="drive" data-v="' + st.id + '">Drive this stage</button>' : '<p class="note">Open ' + c.name + ' in the championship to drive this stage.</p>') + '</div></div></div></div></section>';
     },
     mpresults(o) {
@@ -4208,6 +4310,7 @@ const UI = (() => {
       case 'quit': if (G.mp) { act('lobby'); break; } show('rally', G.W.stage.ci); break;
       case 'champ': Audio2.medal(3); show('champ'); break;
       case 'lb': Audio2.click(); if (screen !== 'lb') lbFrom = screen === 'rally' ? 'rallies' : 'title'; keepScroll(() => show('lb', v), screen === 'lb'); break;
+      case 'aiset': { const k = el && el.dataset.k; if (k === 'aiN') set().aiN = clamp(+v | 0, 0, 5); else if (k === 'aiLv') set().aiLv = clamp(+v | 0, 0, 2); Save.store(); Audio2.click(); keepScroll(() => screen === 'rally' ? show('rally', curCountry) : show(screen), true); } break;
       case 'gmode': set().ghost = clamp(+v | 0, 0, 2); Save.store(); Audio2.click(); keepScroll(() => screen === 'rally' ? show('rally', curCountry) : show(screen), true); break;
       case 'lk': case 'lkon': {
         const c = CARS[garageIdx];
@@ -4254,12 +4357,13 @@ const UI = (() => {
     $('h-reset').hidden = !touchMode;
   }
   function toAttract() {
-    G.attract = true; G.run = makeRun(G.W, 'kestrel', 0); G.ghost = null; G.ghostRec = null; G.state = 'attract'; debris.length = 0; results = null;
+    G.attract = true; G.run = makeRun(G.W, 'kestrel', 0); G.ghost = null; G.ghostRec = null; AI.clear(); G.state = 'attract'; debris.length = 0; results = null;
     $('hud').hidden = true;
   }
   function startStage(id, mp) {
     const st = STAGE_BY_ID[id];
     G.mp = !!mp;
+    AI.clear();
     lastStage = st; results = null;
     show(''); $('hud').hidden = true;
     $('l-ss').textContent = st.country.rally + ' · SS' + (st.si + 1) + ' · ' + kmOf(miniOf(st).len).toFixed(1) + ' km · ' + TOD_NAME[st.tod] + ' · ' + WX_NAME[st.weather];
@@ -4278,7 +4382,8 @@ const UI = (() => {
       mapBase = makeCanvas(84, 84); mapBase.info = drawMini(mapBase, st, 8, 2);
       applySettings();
       G.W.bakedAll = true;
-      $('h-mp').hidden = !G.mp; $('h-wait').hidden = true;
+      AI.setup(G.W);
+      $('h-mp').hidden = !G.mp && !AI.cars.length; $('h-wait').hidden = true;
       if (G.mp) MP.loaded();
     };
     const go = (g) => loadStage(id, Save.d.car, Save.d.paint[Save.d.car] || 0, { ghost: g }).then(done);
@@ -4317,6 +4422,10 @@ const UI = (() => {
     if (tc) { if (screen === 'champ') { const m = getModel('trophy'); bakeModel(m, 96); const c = tc.getContext('2d'); c.clearRect(0, 0, 96, 72); drawBaked(c, m, 48, 52, ang); } else drawCar(tc, CARS[garageIdx].id, Save.d.paint[CARS[garageIdx].id] || 0, ang); }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('on'); }
     pollPad();
+    if (screen === 'results' && AI.cars.length) {
+      aiT -= dt;
+      if (aiT <= 0) { aiT = 0.5; const el = $('aiboard'); if (el) { const h = AI.boardHtml(); if (h !== el.dataset.h) { el.innerHTML = h; el.dataset.h = h; } } }
+    }
     if (!G.run || $('hud').hidden) return;
     const run = G.run, car = run.car, tr = G.W.track;
     $('h-time').textContent = fmtTime(run.state === 'done' ? run.finishT : run.t + run.penalty);
@@ -4333,6 +4442,8 @@ const UI = (() => {
       const hw = $('h-wait');
       if (MP.hold) { const ps = MP.list(), tot = ps.filter(p => p.presence.s === MP.raceSeq).length, rdy = ps.filter(p => p.presence.ready === MP.raceSeq).length; hw.textContent = 'Waiting for drivers ' + rdy + ' / ' + Math.max(tot, rdy, 1); hw.hidden = false; }
       else hw.hidden = true;
+    } else if (AI.cars.length && !G.attract) {
+      const sd = AI.standing(); $('h-mp').textContent = 'P' + sd.pos + ' / ' + sd.n;
     }
     $('h-prog').firstElementChild.style.width = clamp((car.fi - tr.startI) / (tr.finishI - tr.startI) * 100, 0, 100) + '%';
     if (countT > 0) { countT -= dt; if (countT <= 0) $('h-count').hidden = true; }
@@ -4369,7 +4480,7 @@ const UI = (() => {
     if (mapT <= 0 && mapBase) {
       mapT = 0.1; const c = $('h-map').getContext('2d'), inf = mapBase.info;
       c.clearRect(0, 0, 84, 84); c.drawImage(mapBase, 0, 0);
-      for (const r of MP.visible()) { c.fillStyle = r.col; c.beginPath(); c.arc(inf.ox + (r.x - inf.m.x0) * inf.sc, inf.oy + (r.y - inf.m.y0) * inf.sc, 2.6, 0, TAU); c.fill(); }
+      for (const r of MP.visible().concat(AI.visible())) { c.fillStyle = r.col; c.beginPath(); c.arc(inf.ox + (r.x - inf.m.x0) * inf.sc, inf.oy + (r.y - inf.m.y0) * inf.sc, 2.6, 0, TAU); c.fill(); }
       c.fillStyle = '#ff5a1f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(inf.ox + (car.x - inf.m.x0) * inf.sc, inf.oy + (car.y - inf.m.y0) * inf.sc, 3.5, 0, TAU); c.fill(); c.stroke();
     }
     // results after a breath
@@ -4573,6 +4684,7 @@ function stepGame(dt) {
     if (G.attract && run.state === 'count') run.count = Math.min(run.count, 0.5);
     if (G.mp && MP.hold && run.state === 'count') run.count = 3.99;
     stepRun(run, inp, FX);
+    if (AI.cars.length && !G.attract) AI.step(run);
     if (G.attract && run.state === 'done' && run.doneT > 2.5) { G.run = makeRun(G.W, run.car.spec.id, 0); debris.length = 0; return; }
   }
   if (G.ghostRec && run.state !== 'count') {
@@ -4600,6 +4712,7 @@ function frame(now) {
   // a slow phone drops the shadow pass by itself
   if (G.state === 'race' && V.quality > 0) { G.slowT = G.fps < 38 ? (G.slowT || 0) + dt : 0; if (G.slowT > 4) { V.quality = 0; G.slowT = 0; } }
   MP.update(dt);
+  AI.update(dt);
   renderFrame(G, dt);
   if (hasUI) UI.hud(G, dt);
 }
