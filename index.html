@@ -1508,6 +1508,172 @@ def('rock_jp', { N: 32, col: 4, grain: 0.05 }, () => vRock({ r: 5, h: 4, c: [0x6
 def('bush_jp', { N: 16, grain: 0.06 }, () => vBush({ r: 4, h: 4, c: [0x2f6a38, 0x3f8443, 0x5a9e4a], seed: 131, flower: 0xf5b5cc }));
 def('trophy', { N: 96, shadow: false }, () => { const v = new Vox(14, 14, 22), G = 0xe8c040, D = 0xb8902a; v.box(3, 3, 0, 11, 11, 3, 0x3a2a22); v.cyl(7, 7, 3, 8, 1.5, D); v.cyl(7, 7, 8, 18, t => 2.5 + t * 3.5, (x, y, z) => hashf(x, y, z) < 0.2 ? 0xfff0a0 : G); v.cyl(7, 7, 17, 18, 5, 0x8a6a1a); for (let z = 11; z < 17; z++) { v.set(0 + (z < 13 || z > 15 ? 1 : 0), 7, z, G); v.set(13 - (z < 13 || z > 15 ? 1 : 0), 7, z, G); } return v; });
 
+// ----- railway, tunnels and wind -----
+// trains run along +x. style: 0 red regional, 1 white express, 2 freight, 3 green heritage, 4 the Christmas train
+const TRAIN_STYLE = [
+  { body: 0xb8322a, band: 0xf0ede4, roof: 0x55575e, loco: 0xb8322a },
+  { body: 0xeef0f2, band: 0x2456a9, roof: 0xb8bcc4, loco: 0xeef0f2, nose: 1 },
+  { body: 0x7a4a2e, band: 0x5a3622, roof: 0x5a3622, loco: 0xe07a2a, freight: 1 },
+  { body: 0x2f5a3a, band: 0xe8dcb0, roof: 0x3a3a40, loco: 0x1d1d22, steam: 1 },
+  { body: 0x2a7a3a, band: 0xf2c230, roof: 0xf4f8fc, loco: 0xc4302b, steam: 1, xmas: 1 },
+];
+function hcyl(v, x0, x1, cy, cz, r, c) { for (let x = x0; x < x1; x++) for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let z = Math.floor(cz - r); z <= Math.ceil(cz + r); z++) { const dy = y + 0.5 - cy, dz = z + 0.5 - cz; if (dy * dy + dz * dz <= r * r) v.set(x, y, z, typeof c === 'function' ? c(x, y, z) : c); } }
+function vTrain(st, loco, k, night) {
+  const S = TRAIN_STYLE[st], L = 52, Wd = 14, v = new Vox(L, Wd, 17);
+  const lit = 0xffd77a, glass = 0x2c3d57;
+  // bogies and wheels
+  for (const x of [6, L - 9]) { v.box(x - 3, 2, 0, x + 4, Wd - 2, 2, 0x26262b); v.set(x - 2, 1, 1, 0x4a4a50); v.set(x + 2, 1, 1, 0x4a4a50); v.set(x - 2, Wd - 2, 1, 0x4a4a50); v.set(x + 2, Wd - 2, 1, 0x4a4a50); }
+  v.box(1, 1, 2, L - 1, Wd - 1, 3, 0x2e2e34);
+  if (loco && S.steam) {
+    v.box(2, 2, 3, 16, Wd - 2, 14, S.loco); // cab at the back
+    v.box(4, 2, 8, 14, 3, 12, night ? lit : glass, night ? 2 : 0); v.box(4, Wd - 3, 8, 14, Wd - 2, 12, night ? lit : glass, night ? 2 : 0);
+    v.box(1, 1, 14, 17, Wd - 1, 15, S.roof);
+    hcyl(v, 16, L - 3, Wd / 2, 8, 5, (x) => x % 9 === 0 ? (S.xmas ? 0xf2c230 : 0xb08a3a) : S.loco);
+    v.box(L - 12, 5, 11, L - 9, 9, 16, 0x1d1d22); v.box(L - 13, 4, 15, L - 8, 10, 16, 0x2a2a30); // chimney
+    v.box(L - 22, 5, 11, L - 19, 9, 13, S.xmas ? 0xf2c230 : 0xb08a3a);
+    v.box(L - 3, 3, 3, L, Wd - 3, 5, 0xd9322a); // buffer beam
+    v.set(L - 1, Wd / 2, 9, night ? 0xfff2c0 : 0xf4f4f4, 2);
+    if (S.xmas) { v.box(L - 2, 4, 6, L - 1, Wd - 4, 9, 0x2a7a3a); v.set(L - 1, 6, 8, 0xd9322a); v.set(L - 1, 7, 8, 0xd9322a); }
+    return v;
+  }
+  const body = loco ? S.loco : (S.freight ? [0x7a4a2e, 0x6e7680, 0x3f6a8a][k] : S.body);
+  if (S.freight && !loco) {
+    if (k === 1) { hcyl(v, 3, L - 3, Wd / 2, 8.5, 5.5, (x) => x % 12 === 0 ? 0x5a6068 : body); return v; }
+    if (k === 2) { v.box(2, 1, 3, L - 2, Wd - 1, 4, 0x3a3a40); v.box(3, 2, 4, 25, Wd - 2, 12, 0x2f7fd0); v.box(27, 2, 4, L - 3, Wd - 2, 12, 0xd9483b); for (let x = 4; x < 25; x += 3) v.box(x, 1, 5, x + 1, 2, 11, 0x2766b0); for (let x = 28; x < L - 3; x += 3) v.box(x, 1, 5, x + 1, 2, 11, 0xb83a30); return v; }
+    v.box(2, 1, 3, L - 2, Wd - 1, 13, (x, y, z) => (x % 6 === 0 ? shadeCol(body, 0.86) : body)); v.box(2, 1, 13, L - 2, Wd - 1, 14, 0x5a3622); return v;
+  }
+  const H = 13;
+  v.box(1, 1, 3, L - 1, Wd - 1, H, (x, y, z) => {
+    const side = y === 1 || y === Wd - 2;
+    if (z === 5 || z === 6) return S.band;
+    if (side && z >= 8 && z <= 10 && ((x - 3) % 7) < 4 && x > 2 && x < L - 3) return night ? lit : glass;
+    return body;
+  }, 0);
+  v.box(1, 2, H, L - 1, Wd - 2, H + 1, S.roof);
+  if (loco) {
+    if (S.nose) for (let x = L - 9; x < L; x++) { const t = (x - (L - 9)) / 9; v.cut(x, 0, H + 1 - Math.round(t * 7), x + 1, Wd, H + 3); }
+    v.box(L - 2, 2, 8, L - 1, Wd - 2, 11, night ? lit : glass, night ? 2 : 0);
+    v.set(L - 1, 3, 4, night ? 0xfff2c0 : 0xf4f4f4, 2); v.set(L - 1, Wd - 4, 4, night ? 0xfff2c0 : 0xf4f4f4, 2);
+    v.box(18, 4, H + 1, 30, Wd - 4, H + 2, 0x3a3a40);
+  }
+  return v;
+}
+for (let s = 0; s < TRAIN_STYLE.length; s++) {
+  def('train_loco' + s, { N: 96, col: 0, night: true, shadow: true }, (n) => vTrain(s, true, 0, n));
+  for (let k = 0; k < 3; k++) def('train_car' + s + '_' + k, { N: 96, col: 0, night: true }, (n) => {
+    const v = vTrain(s, false, k, n);
+    if (s === 4) { v.box(4, 3, 14, 12, 11, 18, 0xd9322a); v.box(7, 3, 14, 9, 11, 18, 0xf2c230); v.box(20, 4, 14, 27, 10, 17, 0x2f7fd0); v.box(23, 4, 14, 24, 10, 17, 0xf4f4f4); v.box(36, 3, 14, 44, 11, 19, 0xf2c230); v.box(39, 3, 14, 41, 11, 19, 0xd9322a); }
+    return v;
+  });
+}
+def('rail_portal', { N: 96, col: [10, 18] }, () => {
+  const v = new Vox(22, 38, 18), rk = speck([[0x5f625d, 3], [0x73766f, 4], [0x8a8d85, 2]], 41);
+  v.ell(13, 19, 2, 11, 19, 15, rk);
+  v.box(0, 0, 0, 22, 38, 1, rk);
+  v.box(0, 12, 0, 9, 26, 13, 0x5a5a60); v.cut(0, 13, 1, 9, 25, 12); v.box(8, 13, 1, 9, 25, 12, 0x101014);
+  return v;
+});
+def('xing_post', { N: 32, col: 1.4 }, () => {
+  const v = new Vox(11, 3, 17);
+  v.box(5, 1, 0, 6, 2, 14, (x, y, z) => (z % 4 < 2 ? 0xf2f0ea : 0xd8322a));
+  v.box(4, 0, 12, 7, 3, 14, 0x1d1d22);
+  for (let k = 0; k < 9; k++) { v.set(1 + k, 1, 14 + Math.round(k / 3), 0xf2f0ea); v.set(9 - k, 1, 14 + Math.round(k / 3), 0xf2f0ea); }
+  v.set(5, 1, 16, 0xd8322a); return v;
+});
+def('windsock', { N: 48, col: 1.2 }, () => {
+  const v = new Vox(14, 5, 22);
+  v.box(1, 2, 0, 2, 3, 21, 0x8a8a90);
+  for (let x = 2; x < 13; x++) { const r = 2.2 - (x - 2) * 0.12; hcyl(v, x, x + 1, 2.5, 19.5, r, ((x - 2) / 2 | 0) % 2 ? 0xf4f4f4 : 0xf06a1e); }
+  return v;
+});
+
+// ----- the Christmas rally -----
+const XL = [0xff3a3a, 0xffd23f, 0x3aa0ff, 0x3fe07a, 0xff7ad0];
+function vXTree(r, h, seed, big) {
+  const v = vConifer({ r, h, th: 3, tiers: big ? 9 : 6, c: SN_G, seed, snow: big ? 0.3 : 0.5 });
+  const rnd = mulberry32(seed * 13 + 1);
+  // lights: bright voxels dotted over the outside of the tree
+  for (let z = 4; z < h - 1; z++) for (let y = 0; y < v.sy; y++) for (let x = 0; x < v.sx; x++) {
+    if (!v.get(x, y, z) || (v.get(x - 1, y, z) && v.get(x + 1, y, z) && v.get(x, y - 1, z) && v.get(x, y + 1, z))) continue;
+    if (rnd() < (big ? 0.09 : 0.11)) v.set(x, y, z, XL[(rnd() * XL.length) | 0], 2);
+  }
+  // a star on top
+  const c = v.sx / 2 | 0; v.set(c, c, h, 0xffd23f, 2); v.set(c - 1, c, h, 0xffd23f, 2); v.set(c + 1, c, h, 0xffd23f, 2); v.set(c, c - 1, h, 0xffd23f, 2); v.set(c, c + 1, h, 0xffd23f, 2);
+  if (big) { for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, px = Math.round(c + Math.cos(a) * (r + 1)), py = Math.round(c + Math.sin(a) * (r + 1)); v.box(px - 1, py - 1, 0, px + 2, py + 2, 3, [0xd9322a, 0x2f7fd0, 0xf2c230][k % 3]); v.box(px, py - 1, 0, px + 1, py + 2, 3, 0xf4f4f4); } }
+  return v;
+}
+def('xtree0', { N: 16, col: 2.4, grain: 0.05 }, () => vXTree(5, 26, 201, false));
+def('xtree1', { N: 16, col: 2.6, grain: 0.05 }, () => vXTree(6, 32, 202, false));
+def('xtree_big', { N: 32, col: 6, grain: 0.04 }, () => vXTree(11, 52, 203, true));
+def('candycane', { N: 32, col: 1.2, knock: true }, () => {
+  const v = new Vox(7, 3, 16), cc = (x, y, z) => ((z + x) % 4 < 2 ? 0xf4f4f4 : 0xd9322a);
+  v.box(1, 1, 0, 2, 2, 13, cc);
+  for (let k = 0; k <= 6; k++) { const a = Math.PI - k / 6 * Math.PI, x = Math.round(3.5 + Math.cos(a) * 2.5), z = Math.round(12 + Math.sin(a) * 2.5); v.set(x, 1, z, cc(x, 1, z)); }
+  return v;
+});
+const PRESENT = [[0xd9322a, 0xf2c230], [0x2f7fd0, 0xf4f4f4], [0x3fa66b, 0xd9322a]];
+for (let i = 0; i < 3; i++) def('present' + i, { N: 16, col: 2.5, knock: true }, () => {
+  const [b, r] = PRESENT[i], s = 4 + i, v = new Vox(s + 2, s + 2, s + 3), c = (s + 2) / 2 | 0;
+  v.box(1, 1, 0, s + 1, s + 1, s, (x, y) => (x === c || y === c ? r : b));
+  v.set(c - 1, c, s, r); v.set(c + 1, c, s, r); v.set(c, c, s + 1, r); v.set(c - 1, c - 1, s + 1, r); v.set(c + 1, c + 1, s + 1, r);
+  return v;
+});
+def('presents', { N: 32, col: 4, knock: true }, () => {
+  const v = new Vox(12, 12, 9);
+  const put = (x, y, s, b, r) => { v.box(x, y, 0, x + s, y + s, s, (xx, yy) => (xx === x + (s >> 1) || yy === y + (s >> 1) ? r : b)); };
+  put(1, 1, 5, 0xd9322a, 0xf2c230); put(6, 2, 4, 0x2f7fd0, 0xf4f4f4); put(3, 6, 5, 0x3fa66b, 0xd9322a); v.box(4, 3, 5, 7, 6, 8, 0xf2c230); v.box(5, 3, 5, 6, 6, 8, 0xd9322a);
+  return v;
+});
+function vGinger(o, night) {
+  const v = vHouse({ w: o.w, d: o.d, wallH: o.h, roof: 'gable', wall: 0xa8642e, trim: 0xf4f4f4, band: 1, roofC: 0x7a4422, door: 0xd9322a, chimney: 1, chimC: 0xf4f4f4, seed: o.seed, snow: 0 }, night);
+  // icing on the roof edges and dots of candy on the walls
+  v.paint((x, y, z, c, top) => (top && z > o.h ? (hashf(x, y, z) < 0.7 ? 0xfbfbfb : null) : null));
+  const rnd = mulberry32(o.seed);
+  for (let k = 0; k < 18; k++) { const x = 1 + Math.floor(rnd() * o.w), z = 1 + Math.floor(rnd() * (o.h - 1)); const y = rnd() < 0.5 ? 1 : o.d; if (v.get(x, y, z)) v.set(x, y, z, XL[(rnd() * 5) | 0], night ? 2 : 0); }
+  for (let x = 1; x <= o.w; x += 2) { v.set(x, 1, o.h - 1, 0xfbfbfb); v.set(x, o.d, o.h - 1, 0xfbfbfb); }
+  return v;
+}
+def('gingerbread', { N: 96, col: [11, 8], night: true }, (n) => vGinger({ w: 20, d: 14, h: 8, seed: 31 }, n));
+def('gingerbread_small', { N: 96, col: [8, 7], night: true }, (n) => vGinger({ w: 14, d: 12, h: 7, seed: 32 }, n));
+def('workshop', { N: 96, col: [21, 13], night: true }, (n) => {
+  const v = vHouse({ w: 40, d: 24, wallH: 12, roof: 'gable', wall: 0xb8322a, trim: 0xf2c230, band: 1, roofC: 0x2a5a3a, door: 0xf2c230, chimney: 1, seed: 40, snow: 0.85, timber: 0x6a2a20 }, n);
+  for (let x = 16; x <= 26; x++) { v.set(x, 25, 13, 0xf2c230, n ? 2 : 0); }
+  for (let x = 2; x < 40; x += 3) v.set(x, 25, 11, XL[(x / 3) % 5 | 0], 2);
+  return v;
+});
+def('sleigh', { N: 96, col: [14, 5] }, () => {
+  const v = new Vox(46, 11, 13);
+  // runners
+  v.box(18, 1, 0, 44, 2, 1, 0xf2c230); v.box(18, 9, 0, 44, 10, 1, 0xf2c230); v.box(43, 1, 1, 44, 2, 4, 0xf2c230); v.box(43, 9, 1, 44, 10, 4, 0xf2c230);
+  v.box(20, 1, 1, 42, 10, 6, 0xd9322a); v.box(20, 1, 6, 24, 10, 10, 0xd9322a); v.box(38, 1, 6, 42, 10, 8, 0xd9322a);
+  v.box(20, 1, 5, 42, 2, 6, 0xf2c230); v.box(20, 9, 5, 42, 10, 6, 0xf2c230);
+  // the sack of presents
+  v.ell(28, 5.5, 8, 4, 3.5, 4, 0xa87a48); v.box(26, 3, 10, 29, 6, 13, 0xd9322a); v.box(30, 5, 9, 33, 8, 12, 0x2f7fd0); v.box(27, 6, 10, 30, 9, 12, 0x3fa66b);
+  // two reindeer in front, on traces
+  for (const y of [2, 7]) { v.box(2, y, 3, 12, y + 2, 7, 0x8a7460); for (const x of [3, 10]) v.box(x, y, 0, x + 1, y + 2, 3, 0x5a4a3c); v.box(12, y, 6, 14, y + 2, 10, 0x8a7460); v.set(15, y, 9, 0x8a7460); v.set(12, y, 11, 0xd9c8a8); v.set(13, y, 12, 0xd9c8a8); v.set(15, y + 1, 9, y === 2 ? 0xff2a2a : 0x2a2a2a, y === 2 ? 2 : 0); }
+  v.box(12, 4, 5, 20, 5, 6, 0x5a3a26); v.box(12, 6, 5, 20, 7, 6, 0x5a3a26);
+  return v;
+});
+def('lamp_xmas', { N: 16, col: 1.2, night: true }, (night) => {
+  const v = new Vox(8, 6, 21);
+  v.box(1, 2, 0, 3, 4, 19, (x, y, z) => (z % 4 < 2 ? 0xf4f4f4 : 0xd9322a));
+  v.box(1, 2, 18, 7, 4, 20, 0x3a3a42); v.box(4, 1, 17, 8, 5, 18, night ? 0xffe6a0 : 0xd8d8de, night ? 2 : 1);
+  v.cyl(2, 3, 13, 16, 2.4, 0x2a6a3a); v.set(2, 5, 14, 0xd9322a); v.set(2, 0, 14, 0xd9322a);
+  return v;
+});
+def('elf_a', { N: 16, col: 1.5 }, () => vElf(false));
+def('elf_b', { N: 16, col: 1.5 }, () => vElf(true));
+function vElf(up) {
+  const v = new Vox(5, 4, 11);
+  v.box(1, 1, 0, 2, 3, 3, 0x2a2a30); v.box(3, 1, 0, 4, 3, 3, 0x2a2a30);
+  v.box(1, 1, 3, 4, 3, 7, 0x2a8a3a); v.box(1, 1, 5, 4, 3, 6, 0xf2c230);
+  if (up) { v.set(0, 2, 7, 0xf0c8a0); v.set(4, 2, 7, 0xf0c8a0); v.set(0, 2, 8, 0xf0c8a0); v.set(4, 2, 8, 0xf0c8a0); } else { v.set(0, 2, 5, 0xf0c8a0); v.set(4, 2, 5, 0xf0c8a0); }
+  v.box(1, 1, 7, 4, 3, 9, 0xf0c8a0); v.box(1, 1, 9, 4, 3, 10, 0xd9322a); v.set(2, 2, 10, 0xd9322a); v.set(2, 2, 11, 0xf4f4f4);
+  return v;
+}
+FLAGS.xm = [[0xc4302b, 0xf4f4f4, 0x2a7a3a], 0];
+def('flag_xm', { N: 32, col: 1 }, () => vFlag(FLAGS.xm[0], FLAGS.xm[1], FLAGS.xm[2]));
+
 // ==== 20_tracks.js ====
 // ---------- surfaces ----------
 // lat: sideways grip, trac: traction under power, drag: rolling resistance, bump: shake
@@ -1686,6 +1852,11 @@ function noteText(n) {
   if (n.kind === 'jump') return 'over crest';
   if (n.kind === 'bridge') return 'bridge';
   if (n.kind === 'water') return 'caution, water';
+  if (n.kind === 'tunnel') return 'tunnel';
+  if (n.kind === 'rail') return 'caution, railway';
+  if (n.kind === 'bumps') return 'bumps';
+  if (n.kind === 'gust') return 'crosswind';
+  if (n.kind === 'patch') return 'caution, ' + (n.pk === 'ice' ? 'ice' : n.pk === 'sand' ? 'soft sand' : n.pk === 'puddle' ? 'water' : 'mud');
   if (n.kind === 'finish') return 'flat out to the finish';
   const d = n.dir < 0 ? 'left' : 'right';
   if (n.hp) return 'hairpin ' + d;
@@ -1716,7 +1887,10 @@ const STAGE_SCRIPTS = {
  "ma3": "s120 l50,230 s39 r43,191 s34 l84,122 r41,161 r167,133 s17 l56,127 r40,91 l49,97 r40,93 l34,167 r44,197 l45,209 s45 r13,251 s44 s45 l94,40 s61 l98,51 s48 r65,111 s47 s50 tdirt s300 tsand r159,133 s22 l41,129 r50,117 l56,94 r44,81 s28 l49,207 r50,107 l46,85 r45,86 l52,96 s45 c r36,204 l75,67 r51,127 s67 l168,37 s83 r48,112 l39,121 r41,115 s69 s52 j s147 r56,245 s43 r60,58 s60 s56 l93,41 s43 r56,97 l52,183 s69 s50 v220 s220 s103 r17,355 s99 r69,105 s300 r75,118 s52 l59,203 s37 l101,50 s50 s100 g s126 l45,128 r42,117 l39,126 r43,118 l59,218 s51 c r48,97 l40,123 r37,107 l35,128 s67 s72 r140,40 s60 s152 j s71 s50 tdirt s280 tsand r44,242 s44 s232 l42,193 s54 l74,98 s59 r43,167 s54 l54,123 r49,107 l46,93 l54,116 s19 s83 r168,37 s109 s112 j s204 l47,113 r38,98 l38,123 s41 l134,129",
  "jp1": "s120 l39,170 r54,97 s48 l57,105 r42,112 l49,91 r36,107 l99,66 s23 r90,58 l51,94 r52,98 l32,88 r54,82 r48,106 l46,86 r42,121 s30 s160 l57,119 r56,98 l34,86 s35 l63,199 r23,224 s37 l45,130 s37 s50 x110 s81 r157,34 s88 c s161 l41,117 s185 l66,193 s24 l38,102 r48,123 l36,124 s36 r76,68 s37 l68,198 s51 r46,129 l33,85 r55,88 l37,102 s23 l71,66 s63 r59,221 s23 s50 v240 s240 l76,115 s190 c l25,250 s52 s98 r163,37 s99 l92,50 s37 s169 l49,84 r40,87 l50,91 r99,57 s25 s200 l57,241 r28,319 s36 l44,117 s55 s68 r96,44 s46 l34,123 r36,122 l57,125 s55 l43,134 s49",
  "jp2": "s120 s161 l48,92 r47,107 l43,106 r44,102 s168 l23,303 s68 r106,58 l56,120 r68,71 s68 l67,97 s47 r101,69 s66 s64 l158,41 s53 s200 s50 s60 b s70 l21,341 s69 r38,121 l36,113 r46,106 s34 r71,70 l83,134 s31 s229 l92,93 s44 c r39,185 s30 s75 r141,41 s81 l43,191 s82 l140,42 s99 s65 r85,43 s66 l49,101 s50 v260 s120 r90,42 s120 r32,87 l50,122 r53,125 l51,101 r114,137 s158 l38,105 r48,126 l44,115 s16 l62,138 s36 s89 l152,42 s57 r99,65 r100,57 s64 l90,97 s16 r44,209 s42 c l16,250 s28 s50 s60 b s70 r60,246 s50 l43,106 s16 r74,55 s65 l61,92 r63,219 s54 l61,246 s47 s130 l70,129 r89,109 s67 s89 l163,36 s85 r22,330 s44 r58,133 l37,113 r45,103 l52,112 r35,98 s36 s101 l142,39 s90",
- "jp3": "s120 l80,135 s45 r60,192 s50 s117 s59 l95,43 s58 r91,62 s39 l83,134 s19 r54,133 s79 l96,43 s50 s146 r18,222 s60 r88,97 s18 r47,129 l38,124 r48,104 l50,93 s35 l99,59 s52 r145,165 s54 l58,86 r46,99 l35,126 s65 l77,51 r35,111 l41,83 r38,86 l35,88 r63,114 r64,223 s36 l92,58 s63 r26,341 s61 c s50 v220 s220 r54,228 s29 l99,59 s39 s60 r164,41 s68 l68,67 r32,117 l55,106 r52,82 l45,104 s167 r63,165 s19 l47,128 r57,102 l47,82 r39,127 s55 r156,178 l44,102 r44,95 l35,119 s62 l55,84 r34,87 l49,118 s79 l92,44 s40 r26,345 s57 l51,109 r34,95 l46,99 s16 r45,235 r42,94 l43,123 r49,120 s50 x110 s78 c r157,38 s76 l71,118 s19 s112 l95,65 r145,129 s34 l15,314 l69,217 s38 l96,70 r48,98 s70 r84,62 s49 s104 l141,40 s66 r87,129 s20 l55,101 s70 l163,34 s88 r88,109 s60 l65,63 r76,52 s66 r70,179 s47 l49,214 s17 r65,168 s18 l80,61 s20 r36,213 s37 l106,71 r62,196"
+ "jp3": "s120 l80,135 s45 r60,192 s50 s117 s59 l95,43 s58 r91,62 s39 l83,134 s19 r54,133 s79 l96,43 s50 s146 r18,222 s60 r88,97 s18 r47,129 l38,124 r48,104 l50,93 s35 l99,59 s52 r145,165 s54 l58,86 r46,99 l35,126 s65 l77,51 r35,111 l41,83 r38,86 l35,88 r63,114 r64,223 s36 l92,58 s63 r26,341 s61 c s50 v220 s220 r54,228 s29 l99,59 s39 s60 r164,41 s68 l68,67 r32,117 l55,106 r52,82 l45,104 s167 r63,165 s19 l47,128 r57,102 l47,82 r39,127 s55 r156,178 l44,102 r44,95 l35,119 s62 l55,84 r34,87 l49,118 s79 l92,44 s40 r26,345 s57 l51,109 r34,95 l46,99 s16 r45,235 r42,94 l43,123 r49,120 s50 x110 s78 c r157,38 s76 l71,118 s19 s112 l95,65 r145,129 s34 l15,314 l69,217 s38 l96,70 r48,98 s70 r84,62 s49 s104 l141,40 s66 r87,129 s20 l55,101 s70 l163,34 s88 r88,109 s60 l65,63 r76,52 s66 r70,179 s47 l49,214 s17 r65,168 s18 l80,61 s20 r36,213 s37 l106,71 r62,196",
+ "xm1": "s120 s126 r74,116 l63,157 s127 s175 x110 s91 j s90 r43,218 s79 j s79 s220 s56 s106 b s105 s51 r28,105 l148,49 s211 c s56 msleigh,l,48 r87,181 s60 s150 l53,211 s148 v240 s171 mxtree_big,r,46 s217 l96,157 r62,160 l41,217 r31,152 s172 c s111 r108,232 l67,180 s43 r95,53 l76,153 r54,109 r80,84 l95,141 r36,157 s79 r40,52 s151 l66,230",
+ "xm2": "s120 s165 r24,180 l66,206 r32,189 s203 r38,46 l97,97 s89 x110 s84 j s84 l88,180 s81 j s81 s39 l36,133 s106 j s105 l66,78 s89 b s89 s65 l40,193 r24,82 r134,38 l48,232 r50,240 l64,186 s148 c r70,81 msleigh,l,48 s145 v220 l158,43 mxtree_big,r,46 r50,191 s182 s194 l30,160 r45,65 l41,192 r95,236 l69,104 s193 c l66,136 r60,209 l105,130 r60,205 l64,215 r64,181 s43 s116 l29,184 r80,105 l53,109 r62,132 s148 s160",
+ "xm3": "s120 r29,204 l56,146 r140,52 l98,228 l58,132 r20,159 s53 x110 s133 s69 s117 l37,140 r105,174 s128 l59,117 l105,60 s102 j s101 l26,232 s107 j s107 s75 l159,37 r158,50 s203 c l45,190 r25,98 l58,62 s49 r46,195 s89 r33,182 s176 v300 r69,239 mxtree_big,r,46 l140,55 r106,240 l98,68 s118 r92,239 s99 b s98 s179 c l42,202 s76 b s76 l64,95 r104,76 r81,114 l63,64 s169 s35 r52,66 l60,102 s137 s204 r30,114 s163 r57,240 s165 s47 r30,220 s98 l24,171 s199 mworkshop,l,70 s88 r109,41 l62,181"
 };
 
 // ==== 22_countries.js ====
@@ -1866,6 +2040,26 @@ const COUNTRIES = [
       { id: 'jp3', name: 'Midnight Touge', tod: 'night', weather: 'clear', blurb: 'The final stage. The whole pass, in the dark.' },
     ],
   },
+  {
+    id: 'xm', name: 'North Pole', rally: 'Christmas Rally', surf: 'snow', width: 50, special: true, blurb: 'Holiday special. Fairy lights, candy canes and a train full of presents, all the way to the workshop.',
+    theme: {
+      ground: [0xc6d6e8, 0xd9e5f2, 0xe9f1f9, 0xf7fbff], ground2: [0xb9cbe0, 0xcbdaeb, 0xdce7f3, 0xebf2f9], floor: [0xb4c6dc, 0xc6d5e7, 0xd7e3f0, 0xe6eef7],
+      patch: 0.6, tuft: 'snow', tuftC: [0xffffff, 0xaec2da], hill: 0.9,
+      road: { snow: { c: [0x8ea2be, 0xa3b6ce, 0xb8c8db, 0xccd9e8] } },
+      water: [0x8fb8d4, 0xa6cbe2, 0xbcdaec], shore: [0xd4e2ee, 0xe6eff7], lake: 0.64, lakeScale: 520, frozen: true,
+      forest: { thr: 0.46, dens: 0.55, m: [['snowspruce0', 3], ['snowspruce1', 3], ['snowspruce2', 2], ['xtree0', 2.2], ['xtree1', 1.6], ['snowpine', 2]] },
+      open: { dens: 0.06, m: [['xtree0', 2], ['xtree1', 1], ['snowdrift', 4], ['snowman', 1.4], ['presents', 1.2], ['candycane', 1.2], ['snowrock1', 1], ['barebirch0', 1]] },
+      side: { dens: 0.32, m: [['candycane', 5], ['snowpole', 2], ['present0', 1], ['present1', 1], ['present2', 1], ['snowdrift', 2]] },
+      village: { houses: [['gingerbread', 4], ['gingerbread_small', 4], ['cottage_snow', 2], ['cottage_blue', 1]], props: [['lamp_xmas', 3], ['snowman', 2], ['presents', 2], ['xtree0', 2], ['candycane', 2], ['elf_a', 2], ['sleigh', 0.3], ['woodpile', 1]], fence: 'fence' },
+      herd: [['reindeer', 1]], herdEvery: 110, campEvery: 380, lakeProps: [['icehut', 1]], rail: 'rail_wood',
+      camp: [['sleigh', 1], ['presents', 2], ['xtree0', 1], ['snowman', 1], ['elf_a', 2]],
+    },
+    stages: [
+      { id: 'xm1', name: 'Candy Cane Lane', tod: 'day', weather: 'snow', blurb: 'Through the gingerbread village in falling snow.' },
+      { id: 'xm2', name: 'Reindeer Ridge', tod: 'dusk', weather: 'clear', blurb: 'The fairy lights come on as the sun goes down.' },
+      { id: 'xm3', name: "Santa's Workshop", tod: 'night', weather: 'snow', blurb: 'Under the northern lights to the workshop at the Pole.' },
+    ],
+  },
 ];
 const STAGES = [], STAGE_BY_ID = {};
 COUNTRIES.forEach((c, ci) => c.stages.forEach((s, si) => { s.country = c; s.ci = ci; s.si = si; s.no = STAGES.length; s.script = STAGE_SCRIPTS[s.id]; STAGES.push(s); STAGE_BY_ID[s.id] = s; }));
@@ -1884,7 +2078,424 @@ const TOD = {
 
 // ==== 23_pars.js ====
 // bot reference times, from tools/pars.js
-const PARS = {"fi1":44.3,"fi2":60.3,"fi3":76.31,"it1":47.56,"it2":57.88,"it3":64.37,"ke1":53.65,"ke2":68.18,"ke3":84.19,"se1":61.82,"se2":76.2,"se3":89.59,"wa1":57.59,"wa2":67.7,"wa3":86.54,"ma1":54.71,"ma2":72.73,"ma3":86.94,"jp1":47.43,"jp2":65.07,"jp3":79.03};
+const PARS = {"fi1":44.3,"fi2":60.3,"fi3":76.31,"it1":47.56,"it2":57.88,"it3":64.37,"ke1":53.65,"ke2":68.18,"ke3":84.19,"se1":61.82,"se2":76.2,"se3":89.59,"wa1":57.59,"wa2":67.7,"wa3":86.54,"ma1":54.71,"ma2":72.73,"ma3":86.94,"jp1":47.43,"jp2":65.07,"jp3":79.03,"xm1":50.4,"xm2":60.94,"xm3":73.25};
+
+// ==== 24_features.js ====
+// ---------- extra things along every stage ----------
+// Tunnels, a railway crossing with a passing train, bump strips, patches of mud, ice or soft sand,
+// extra crests, crosswind gusts and a passing shower. A seeded pass over the finished centre line puts
+// them in the same places every time, so ghosts and world records stay fair.
+const FEAT_KIT = {
+  fi: { patch: 'mud', shower: 'rain', rock: [0x50554f, 0x646960, 0x7c8178], top: [0x3d7838, 0x498841], train: 0 },
+  it: { patch: 'puddle', shower: 'rain', rock: [0x857760, 0x9c8d74, 0xb4a48a], top: [0x7f9443, 0x90a34c], train: 1 },
+  ke: { patch: 'mud', shower: 'sand', rock: [0x70381f, 0x8e4c2a, 0xb26c3e], top: [0xb39344, 0xc3a34e], train: 2 },
+  se: { patch: 'ice', shower: 'snow', rock: [0x5f6876, 0x747d8c, 0x8e98a8], top: [0xe9f1f9, 0xf7fbff], train: 0 },
+  wa: { patch: 'mud', shower: 'rain', rock: [0x45493f, 0x575b52, 0x6d7168], top: [0x39783a, 0x468841], train: 3 },
+  ma: { patch: 'sand', shower: 'sand', rock: [0x8a6238, 0xa87a48, 0xc89a62], top: [0xd4a464, 0xe1b472], train: 2 },
+  jp: { patch: 'puddle', shower: 'rain', rock: [0x50544f, 0x646862, 0x7c8079], top: [0x44874a, 0x529854], train: 1 },
+  xm: { patch: 'ice', shower: 'snow', rock: [0x5f6876, 0x747d8c, 0x8e98a8], top: [0xf2f7fc, 0xffffff], train: 4 },
+};
+const PATCH_SURF = { mud: 'mud', puddle: 'mud', ice: 'ice', sand: 'sand' };
+const FEAT_NOTE = { tunnel: 'Tunnel', rail: 'Railway', bumps: 'Bumps', gust: 'Wind', patch: 'Mud' };
+
+function addFeatures(W) {
+  const tr = W.track, st = W.stage, kit = FEAT_KIT[W.country.id] || FEAT_KIT.fi, rnd = mulberry32(strSeed(st.id + ':feat') & 0x7fffffff);
+  const F = W.feat = { tunnels: [], rails: [], bumps: [], patches: [], gusts: [], showers: [], kit, wind: { a: rnd() * TAU, s: 8 + rnd() * 12 } };
+  const n = tr.n, used = new Uint8Array(n), P = { x: 0, y: 0, a: 0 };
+  const block = (a, b) => { for (let i = Math.max(0, a | 0); i <= Math.min(n - 1, b | 0); i++) used[i] = 1; };
+  block(0, tr.startI + 70); block(tr.finishI - 70, n - 1);
+  for (const m of tr.marks) block(m.i - 34, m.i + 26);
+  for (const z of tr.zones) block(z.i0 - 24, z.i1 + 24);
+  // how close other parts of the road come to each point
+  const CELL = 64, grid = new Map(), gk = (x, y) => (Math.floor(x / CELL) + 3000) * 8192 + (Math.floor(y / CELL) + 3000);
+  for (let i = 0; i < n; i += 2) { const k = gk(tr.x[i], tr.y[i]); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(i); }
+  const nearRoad = (x, y, skipA, skipB, R) => { // closest road point not in [skipA, skipB]
+    let best = 1e9; const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL), c = Math.ceil(R / CELL);
+    for (let yy = cy - c; yy <= cy + c; yy++) for (let xx = cx - c; xx <= cx + c; xx++) {
+      const l = grid.get((xx + 3000) * 8192 + (yy + 3000)); if (!l) continue;
+      for (const i of l) { if (i >= skipA && i <= skipB) continue; const d = Math.hypot(tr.x[i] - x, tr.y[i] - y) - tr.w[i]; if (d < best) best = d; }
+    }
+    return best;
+  };
+  const kab = (i) => Math.abs(tr.k[clamp(i, 0, n - 1)]);
+  const hw = (i) => tr.w[clamp(Math.round(i), 0, n - 1)];
+  const free = (a, b, kmax) => { for (let i = a; i <= b; i++) if (i < 0 || i >= n || used[i] || kab(i) > kmax) return false; return true; };
+  const wet = (x, y) => (W.rivers.length && riverAt(W, x, y) > -12) || (W.theme.lake < 1 && lakeAt(W, x, y, 60) > -0.03);
+  const span = tr.finishI - tr.startI;
+  const pickRun = (len, kmax, test, lo, hi) => {
+    for (let t = 0; t < 260; t++) {
+      const a = tr.startI + Math.floor(span * ((lo || 0.1) + rnd() * ((hi || 0.9) - (lo || 0.1))));
+      const b = a + len;
+      if (b >= tr.finishI - 70 || !free(a, b, kmax)) continue;
+      if (test && !test(a, b)) continue;
+      return a;
+    }
+    return -1;
+  };
+  const note = (i, kind, extra) => tr.notes.push(Object.assign({ i: Math.round(i), kind }, extra || {}));
+
+  // --- a railway across the road, with a train that comes through at about the time a quick driver gets there ---
+  for (let tries = 0; tries < 90 && !F.rails.length; tries++) {
+    const a = pickRun(40, tries < 45 ? 1 / 500 : 1 / 300, null, 0.2, 0.85); if (a < 0) break;
+    const ci = a + 20, cx = tr.x[ci], cy = tr.y[ci], ang = tr.a[ci], nx = -Math.sin(ang), ny = Math.cos(ang);
+    const ext = [0, 0];
+    for (const [si, sd] of [[0, -1], [1, 1]]) {
+      let u = hw(ci) + 10;
+      for (; u < 1300; u += 10) {
+        const x = cx + nx * u * sd, y = cy + ny * u * sd;
+        if (wet(x, y) || nearRoad(x, y, ci - 30, ci + 30, 160) < 80) break;
+      }
+      ext[si] = u - 40;
+    }
+    if (ext[0] < 260 || ext[1] < 260) { block(a, a + 40); continue; }
+    const style = kit.train, v = 205 + rnd() * 55, ncar = 3 + Math.floor(rnd() * 3), CL = 56, Ltr = (ncar + 1) * CL, dir = rnd() < 0.5 ? 1 : -1;
+    const par = (typeof PARS !== 'undefined' && PARS[st.id]) || tr.length / 140;
+    const tc = par * (ci - tr.startI) / span * (1.04 + rnd() * 0.1);
+    const E1 = dir > 0 ? ext[0] : ext[1], E2 = dir > 0 ? ext[1] : ext[0];
+    const per = (E1 + E2 + Ltr * 2) / v + 16;
+    F.rails.push({ ci, x: cx, y: cy, nx, ny, tx: Math.cos(ang), ty: Math.sin(ang), L1: ext[0], L2: ext[1], E1, E2, dir, v, ncar, CL, Ltr, style, per, t0: tc - (E1 + Ltr / 2) / v });
+    block(ci - 40, ci + 40); note(ci - 18, 'rail');
+  }
+const nearRail = (x, y) => F.rails.some(rl => { const dx = x - rl.x, dy = y - rl.y, u = dx * rl.nx + dy * rl.ny, l = Math.abs(dx * rl.tx + dy * rl.ty); return u > -rl.L1 - 60 && u < rl.L2 + 60 && l < 70; });
+  // --- tunnels: through a hill, on a straight or a gentle bend, with nothing else of the road close by ---
+  const nTun = tr.length > 8200 ? 2 : 1;
+  for (let k = 0; k < nTun; k++) {
+    const len = 52 + Math.floor(rnd() * 36);
+    const a1 = pickRun(len, 1 / 150, (a, b) => {
+      for (let i = a - 10; i <= b + 10; i += 3) for (const sd of [-1, 1]) {
+        trackPoint(tr, i, sd * (hw(i) + 62), P);
+        if (wet(P.x, P.y) || nearRail(P.x, P.y) || nearRoad(P.x, P.y, a - 40, b + 40, 200) < 70) return false;
+      }
+      return true;
+    }, k ? 0.55 : 0.2, k ? 0.9 : 0.6);
+    let a2 = a1;
+    if (a2 < 0 && k === 0) a2 = pickRun(len, 1 / 100, (a, b) => {
+      for (let i = a - 10; i <= b + 10; i += 3) for (const sd of [-1, 1]) { trackPoint(tr, i, sd * (hw(i) + 62), P); if (wet(P.x, P.y) || nearRail(P.x, P.y) || nearRoad(P.x, P.y, a - 40, b + 40, 200) < 56) return false; }
+      return true;
+    }, 0.12, 0.9);
+    if (a2 < 0) continue;
+    const a = a2;
+    F.tunnels.push({ i0: a, i1: a + len });
+    block(a - 30, a + len + 30); note(a - 16, 'tunnel');
+  }
+  // --- extra crests on long straights ---
+  const nj = 1 + (rnd() < 0.5 ? 1 : 0);
+  for (let k = 0; k < nj; k++) {
+    const a = pickRun(44, 1 / 600, null, 0.15, 0.9); if (a < 0) break;
+    const i = a + 22; tr.marks.push({ t: 'jump', i }); note(i, 'jump'); block(a - 10, a + 54);
+  }
+  // --- bump strips ---
+  for (let k = 0; k < 2; k++) {
+    const len = 18 + Math.floor(rnd() * 16), a = pickRun(len, 1 / 220, null, 0.12, 0.92); if (a < 0) break;
+    F.bumps.push({ i0: a, i1: a + len }); block(a - 14, a + len + 14); note(a - 8, 'bumps');
+  }
+  // --- patches of mud, ice or soft sand, a few blobs at a time ---
+  const nP = 3 + Math.floor(rnd() * 3);
+  for (let k = 0; k < nP; k++) {
+    const a = pickRun(16, 1 / 80, null, 0.1, 0.94); if (a < 0) break;
+    const blobs = 2 + Math.floor(rnd() * 3);
+    for (let b = 0; b < blobs; b++) {
+      const fi = a + 3 + rnd() * 10, h = hw(fi), off = (rnd() * 2 - 1) * (h - 8), r = 8 + rnd() * 8;
+      trackPoint(tr, fi, off, P);
+      F.patches.push({ fi, x: P.x, y: P.y, r, ph: rnd() * TAU, surf: SURF[PATCH_SURF[kit.patch]], kind: kit.patch });
+    }
+    block(a - 6, a + 22); note(a - 6, 'patch', { pk: kit.patch });
+  }
+  F.patches.sort((p, q) => p.fi - q.fi);
+  // --- crosswind gusts on open stretches ---
+  const nG = 2 + (rnd() < 0.5 ? 1 : 0);
+  for (let k = 0; k < nG; k++) {
+    const len = 40 + Math.floor(rnd() * 50);
+    const a = pickRun(len, 1 / 90, (a, b) => !F.tunnels.some(t => b > t.i0 - 20 && a < t.i1 + 20), 0.1, 0.92);
+    if (a < 0) break;
+    F.gusts.push({ i0: a, i1: a + len, dir: rnd() < 0.5 ? -1 : 1, s: 38 + rnd() * 26, ph: rnd() * TAU });
+    for (let i = a; i <= a + len; i++) used[i] = 1;
+    note(a - 10, 'gust');
+  }
+  // --- a passing shower: rain, snow or blowing sand over a stretch of the stage ---
+  { const len = 150 + Math.floor(rnd() * 120), a = tr.startI + Math.floor(span * (0.25 + rnd() * 0.45)); F.showers.push({ i0: a, i1: Math.min(tr.finishI, a + len), kind: kit.shower, heavy: st.weather === kit.shower }); }
+  tr.notes.sort((p, q) => p.i - q.i);
+}
+
+// ----- lookups used by the physics and the renderer -----
+function tunnelAt(W, fi) { const F = W.feat; if (!F) return null; for (const t of F.tunnels) if (fi >= t.i0 && fi <= t.i1) return t; return null; }
+function bumpAt(W, fi) { const F = W.feat; if (!F) return false; for (const b of F.bumps) if (fi >= b.i0 && fi <= b.i1) return true; return false; }
+function patchEdge(p, x, y) { const dx = x - p.x, dy = y - p.y, an = Math.atan2(dy, dx); return Math.hypot(dx, dy) - p.r * (1 + 0.2 * Math.sin(an * 3 + p.ph) + 0.1 * Math.sin(an * 5 - p.ph * 2)); }
+function patchAt(W, fi, x, y) {
+  const F = W.feat; if (!F || !F.patches.length) return null;
+  const ps = F.patches;
+  let lo = 0, hi = ps.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ps[m].fi < fi - 7) lo = m + 1; else hi = m; }
+  for (let i = lo; i < ps.length && ps[i].fi < fi + 7; i++) if (patchEdge(ps[i], x, y) < 0) return ps[i];
+  return null;
+}
+// gust strength at a point of the road at time t, and the push it gives (world x, y)
+const _gust = { x: 0, y: 0, s: 0 };
+function gustAt(W, fi, t) {
+  _gust.x = _gust.y = _gust.s = 0;
+  const F = W.feat; if (!F) return _gust;
+  for (const g of F.gusts) {
+    if (fi < g.i0 || fi > g.i1) continue;
+    const e = smooth(clamp((fi - g.i0) / 12, 0, 1)) * smooth(clamp((g.i1 - fi) / 12, 0, 1));
+    const f = e * (0.6 + 0.4 * Math.sin(t * 2.1 + g.ph) * Math.sin(t * 0.83 + g.ph * 1.7));
+    const a = W.track.a[clamp(Math.round(fi), 0, W.track.n - 1)];
+    _gust.x = -Math.sin(a) * g.dir * g.s * f; _gust.y = Math.cos(a) * g.dir * g.s * f; _gust.s = f;
+  }
+  return _gust;
+}
+function showerAt(W, fi) {
+  const F = W.feat; if (!F) return null;
+  for (const s of F.showers) {
+    if (fi < s.i0 - 40 || fi > s.i1 + 40) continue;
+    const e = smooth(clamp((fi - (s.i0 - 40)) / 60, 0, 1)) * smooth(clamp((s.i1 + 40 - fi) / 60, 0, 1));
+    return { kind: s.kind, amt: e * (s.heavy ? 1.6 : 1) };
+  }
+  return null;
+}
+// the train: head position along its run (0 = at the crossing), and whether the crossing is closed
+function trainHead(rl, t) { const p = (((t - rl.t0) % rl.per) + rl.per) % rl.per; return -rl.E1 + rl.v * p; }
+function railClosed(rl, t) { const h = trainHead(rl, t); return h > -rl.v * 5 && h - rl.Ltr < 30; }
+function runClock(run) { return run.state === 'run' ? run.t : run.state === 'done' ? run.finishT + run.doneT : (run.clk || 0); }
+// the car against the train: pushed off to the side it is on
+function collideTrain(run, car, fx) {
+  const F = run.W.feat; if (!F || !F.rails.length) return;
+  const t = runClock(run);
+  for (const rl of F.rails) {
+    const dx = car.x - rl.x, dy = car.y - rl.y;
+    const u = dx * rl.nx + dy * rl.ny, lat = dx * rl.tx + dy * rl.ty;
+    if (Math.abs(lat) > 30) continue;
+    const m = u * rl.dir, h = trainHead(rl, t);
+    if (m > h + 8 || m < h - rl.Ltr - 8) continue;
+    const half = 9 + 10, pen = half - Math.abs(lat);
+    if (pen <= 0) continue;
+    const sd = lat >= 0 ? 1 : -1;
+    car.x += rl.tx * pen * sd; car.y += rl.ty * pen * sd;
+    const vn = car.vx * rl.tx + car.vy * rl.ty;
+    if (pen > 2.5 && car.hitT <= 0) { // the train sweeps into a car that sits on the rails
+      car.hitT = 0.4; run.hits++;
+      car.vx = rl.tx * sd * 110 + rl.nx * rl.dir * rl.v * 0.45; car.vy = rl.ty * sd * 110 + rl.ny * rl.dir * rl.v * 0.45; car.w += sd * rl.dir * 4;
+      if (fx) fx.crash(car, 160, car.x - rl.tx * 10 * sd, car.y - rl.ty * 10 * sd, -1);
+    } else if (vn * sd < 0) {
+      const imp = Math.abs(vn);
+      car.vx -= rl.tx * vn * 1.15; car.vy -= rl.ty * vn * 1.15;
+      car.vx += rl.nx * rl.dir * rl.v * 0.25; car.vy += rl.ny * rl.dir * rl.v * 0.25;
+      car.w += sd * rl.dir * 2.2;
+      if (imp > 20 && car.hitT <= 0) { car.hitT = 0.3; run.hits++; if (fx) fx.crash(car, Math.max(imp, 90), car.x - rl.tx * 10 * sd, car.y - rl.ty * 10 * sd, -1); }
+    }
+  }
+}
+
+// ----- scenery for the features: tunnel walls, crossing posts, windsocks, the ends of the railway -----
+function featScenery(W, add, at, hw, P, occ, mIdx) {
+  const F = W.feat; if (!F) return;
+  const tr = W.track;
+  const reserve = (x, y, r) => { const k = Math.floor(x / 32) * 100003 + Math.floor(y / 32); let l = occ.get(k); if (!l) occ.set(k, l = []); l.push(x, y, r); };
+  for (const t of F.tunnels) {
+    t.out = (i) => 24 + 34 * Math.sin(Math.PI * clamp((i - t.i0) / (t.i1 - t.i0), 0, 1));
+    for (let i = t.i0 - 2; i <= t.i1 + 2; i += 2) for (const sd of [-1, 1]) for (let o = hw(i) + 6; o < hw(i) + t.out(i) + 30; o += 14) { at(i, sd * o); reserve(P.x, P.y, 12); }
+    for (let i = t.i0; i <= t.i1; i += 3) for (const sd of [-1, 1]) {
+      at(i, sd * (hw(i) + 4)); add(null, P.x, P.y, P.a, { force: 1, col: [7, 3] });
+      at(i, sd * (hw(i) + t.out(i))); add(null, P.x, P.y, P.a, { force: 1, col: [7, 4] });
+    }
+    for (const fi of [t.i0, t.i1]) for (const sd of [-1, 1]) { const o = hw(fi) + 4 + t.out(fi) / 2; at(fi, sd * o); add(null, P.x, P.y, P.a + Math.PI / 2, { force: 1, col: [t.out(fi) / 2 + 2, 3] }); }
+    // the outline the renderer stacks up into a hill
+    t.gx = []; t.gy = [];
+    const L = [], R = [];
+    for (let i = t.i0; i <= t.i1; i += 2) { at(i, -(hw(i) + t.out(i))); L.push([P.x, P.y]); at(i, hw(i) + t.out(i)); R.push([P.x, P.y]); }
+    for (const p of L) { t.gx.push(p[0]); t.gy.push(p[1]); }
+    for (let k = R.length - 1; k >= 0; k--) { t.gx.push(R[k][0]); t.gy.push(R[k][1]); }
+    t.bx0 = Math.min(...t.gx); t.bx1 = Math.max(...t.gx); t.by0 = Math.min(...t.gy); t.by1 = Math.max(...t.gy);
+    t.faces = [t.i0, t.i1].map((fi, k) => { const pts = []; for (let s = 0; s <= 8; s++) { const u = -1 + s / 4; at(fi, u * (hw(fi) + 1)); pts.push([P.x, P.y, s === 0 || s === 8 ? 0 : 10 + 7 * Math.sqrt(Math.max(0, 1 - u * u))]); } return { pts, ta: tr.a[fi] + (k ? 0 : Math.PI) }; });
+    t.lamps = []; for (let i = t.i0 + 4; i < t.i1; i += 9) { at(i, 0); t.lamps.push([P.x, P.y]); }
+  }
+  for (const rl of F.rails) {
+    for (let u = -rl.L1 - 30; u <= rl.L2 + 30; u += 12) { const x = rl.x + rl.nx * u, y = rl.y + rl.ny * u; reserve(x, y, 16); }
+    rl.mi = [mIdx('train_loco' + rl.style)]; for (let k = 0; k < 3; k++) rl.mi.push(mIdx('train_car' + rl.style + '_' + k));
+    for (const [u, sd] of [[-rl.L1 - 10, -1], [rl.L2 + 10, 1]]) add('rail_portal', rl.x + rl.nx * u, rl.y + rl.ny * u, Math.atan2(rl.ny * sd, rl.nx * sd), { force: 1 });
+    rl.posts = [];
+    const h = hw(rl.ci);
+    for (const sd of [-1, 1]) { at(rl.ci - sd * 4, sd * (h + 5)); add('xing_post', P.x, P.y, P.a + Math.PI / 2, { force: 1 }); rl.posts.push({ x: P.x, y: P.y, sd, a: P.a, len: h - 1 }); }
+    rl.gate = 0;
+  }
+  for (const g of F.gusts) {
+    const i = g.i0 + 2; at(i, -g.dir * (hw(i) + 10));
+    const a = tr.a[i] + (g.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    add('windsock', P.x, P.y, a, {});
+  }
+}
+
+// ----- ground paint: rails, bump ridges, patches, tunnel floors -----
+function featChunk(W, x0, y0, S) {
+  const F = W.feat; if (!F) return null;
+  const rails = F.rails.filter(rl => { const ax = rl.x - rl.nx * rl.L1, ay = rl.y - rl.ny * rl.L1, bx = rl.x + rl.nx * rl.L2, by = rl.y + rl.ny * rl.L2; return Math.max(ax, bx) + 14 > x0 && Math.min(ax, bx) - 14 < x0 + S && Math.max(ay, by) + 14 > y0 && Math.min(ay, by) - 14 < y0 + S; });
+  return { rails, road: F.patches.length || F.bumps.length || F.tunnels.length };
+}
+function featPixel(W, fz, wx, wy, col, ti, fi, ad, half, hp) {
+  const F = W.feat;
+  if (ti >= 0 && fz.road && ad < half + 10) {
+    if (ad < half) {
+      const p = patchAt(W, fi, wx, wy);
+      if (p) {
+        const e = patchEdge(p, wx, wy), k = p.kind;
+        if (k === 'ice') col = e > -1.5 ? 0xe8f2fa : ((hp & 31) === 0 ? 0xffffff : (hp & 64) ? 0xbcd8ec : 0xc8e0f0);
+        else if (k === 'puddle') col = e > -1.2 ? 0x2c3038 : ((hp & 63) < 3 ? 0xa8bccc : (hp & 128) ? 0x46586a : 0x3c4c5c);
+        else if (k === 'sand') col = e > -1.5 ? mixCol(col, 0xe6c590, 0.5) : ((hp & 7) === 0 ? 0xd2aa72 : 0xecd09c);
+        else col = e > -1.5 ? 0x4a3a2a : ((hp & 63) < 2 ? 0x8a96a0 : (hp & 32) ? 0x3a2e22 : 0x31271d);
+      }
+      if (bumpAt(W, fi)) { const b = (fi * STEP / 8) % 1; col = shadeCol(col, b < 0.28 ? 0.66 : b < 0.5 ? 1.22 : b < 0.6 ? 1.08 : 1); }
+    }
+    const t = tunnelAt(W, fi);
+    if (t) col = ad < half + 2 ? shadeCol(col, 0.6) : (ad < half + 8 ? 0x6e6e74 : col);
+  }
+  for (const rl of fz.rails) {
+    const dx = wx - rl.x, dy = wy - rl.y, u = dx * rl.nx + dy * rl.ny;
+    if (u < -rl.L1 - 6 || u > rl.L2 + 6) continue;
+    const lat = dx * rl.tx + dy * rl.ty, al = Math.abs(lat);
+    if (al >= 10) continue;
+    const onRoad = ti >= 0 && ad < half + 2;
+    if (onRoad) col = al < 9 ? (((u + 4000) % 4) < 1 ? 0x2a2a30 : 0x3a3a40) : col;
+    else if (al < 9) {
+      col = (hp & 3) === 0 ? 0x6a645c : (hp & 12) === 0 ? 0x9a948a : 0x847e74;
+      if (al < 6.5 && (((u + 4000) % 6) < 2)) col = rl.style === 1 ? 0xa4a4a8 : 0x5e4532;
+    }
+    if (al > 3.5 && al < 4.6) col = 0xc4c8d0; else if (al > 4.6 && al < 5.4) col = 0x50545c;
+  }
+  return col;
+}
+
+// ----- the train -----
+const _trainOut = [];
+function trainSprites(W, t) {
+  _trainOut.length = 0;
+  const F = W.feat; if (!F) return _trainOut;
+  for (const rl of F.rails) {
+    const h = trainHead(rl, t), rot = Math.atan2(rl.ny * rl.dir, rl.nx * rl.dir);
+    for (let k = 0; k <= rl.ncar; k++) {
+      const m = h - rl.CL * (k + 0.5);
+      if (m < -rl.E1 + 6 || m > rl.E2 - 6) continue;
+      _trainOut.push({ mi: rl.mi[k === 0 ? 0 : 1 + ((k - 1) % 3)], x: rl.x + rl.nx * rl.dir * m, y: rl.y + rl.ny * rl.dir * m, rot, loco: k === 0 });
+    }
+  }
+  return _trainOut;
+}
+
+// ----- tunnels: the hill is the outline stacked up, layer on layer, like the voxel sprites -----
+function drawTunnels(ctx, W, car) {
+  const F = W.feat; if (!F || !F.tunnels.length) return;
+  const kit = F.kit;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const t of F.tunnels) {
+    if (!t.gx) continue;
+    const cx = (t.bx0 + t.bx1) / 2, cy = (t.by0 + t.by1) / 2, sx = scrX(cx, cy), sy = scrY(cx, cy), rad = Math.hypot(t.bx1 - t.bx0, t.by1 - t.by0) / 2 + 40;
+    if (sx < -rad || sx > V.W + rad || sy < -rad || sy > V.H + rad + 40) continue;
+    const inside = car.fi > t.i0 - 1 && car.fi < t.i1 + 1 && Math.abs(car.d) < W.track.w[clamp(Math.round(car.fi), 0, W.track.n - 1)] + 10;
+    const n = t.gx.length, X = new Float32Array(n), Y = new Float32Array(n);
+    for (let k = 0; k < n; k++) { X[k] = Math.round(scrX(t.gx[k], t.gy[k])); Y[k] = Math.round(scrY(t.gx[k], t.gy[k])); }
+    const poly = (dz) => { ctx.beginPath(); ctx.moveTo(X[0], Y[0] - dz); for (let k = 1; k < n; k++) ctx.lineTo(X[k], Y[k] - dz); ctx.closePath(); ctx.fill(); };
+    const H = 24;
+    ctx.globalAlpha = inside ? 0.2 : 1;
+    for (let z = 0; z < H; z += 2) { ctx.fillStyle = cssCol(kit.rock[Math.min(2, (z / 9) | 0)]); if (z % 6 === 4) ctx.fillStyle = cssCol(shadeCol(kit.rock[1], 0.86)); poly(z); }
+    ctx.fillStyle = cssCol(kit.top[0]); poly(H);
+    ctx.fillStyle = cssCol(kit.top[1]); ctx.save(); ctx.translate(0, 0); ctx.beginPath(); ctx.moveTo(X[0], Y[0] - H); for (let k = 1; k < n; k++) ctx.lineTo(X[k], Y[k] - H); ctx.closePath(); ctx.clip();
+    for (let k = 0; k < n; k += 3) ctx.fillRect(X[k] - 3 + ((k * 7) % 5), Y[k] - H + 4 + ((k * 3) % 4), 3, 2);
+    ctx.restore();
+    // the openings, on whichever face looks toward the camera
+    if (!inside) for (const f of t.faces) {
+      const fx = Math.cos(f.ta), fy = Math.sin(f.ta), down = cam.b * fx + cam.d * fy;
+      if (down <= 0) continue;
+      ctx.fillStyle = '#9a9aa0'; ctx.beginPath();
+      f.pts.forEach((p, k) => { const x = scrX(p[0], p[1]), y = scrY(p[0], p[1]) - p[2] - (p[2] ? 2 : 0); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#121216'; ctx.beginPath();
+      f.pts.forEach((p, k) => { const x = scrX(p[0], p[1]), y = scrY(p[0], p[1]) - p[2]; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (inside) {
+      ctx.fillStyle = 'rgba(10,10,18,0.42)'; ctx.beginPath(); ctx.moveTo(X[0], Y[0]); for (let k = 1; k < n; k++) ctx.lineTo(X[k], Y[k]); ctx.closePath(); ctx.fill();
+      for (const l of t.lamps) { const x = Math.round(scrX(l[0], l[1])), y = Math.round(scrY(l[0], l[1])) - 16; ctx.fillStyle = 'rgba(255,190,90,0.25)'; ctx.fillRect(x - 4, y - 2, 9, 5); ctx.fillStyle = '#ffd27a'; ctx.fillRect(x - 1, y, 3, 1); }
+    }
+  }
+}
+function carInTunnel(W, car) { const t = tunnelAt(W, car.fi); return !!t && Math.abs(car.d) < W.track.w[clamp(Math.round(car.fi), 0, W.track.n - 1)] + 10; }
+
+// ----- the crossing: flashing lights and the barriers -----
+function drawCrossings(ctx, W, t, dt) {
+  const F = W.feat; if (!F || !F.rails.length) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const rl of F.rails) {
+    const sx = scrX(rl.x, rl.y), sy = scrY(rl.x, rl.y);
+    if (sx < -120 || sx > V.W + 120 || sy < -120 || sy > V.H + 120) { rl.gate = railClosed(rl, t) ? 1 : 0; continue; }
+    const closed = railClosed(rl, t);
+    rl.gate += clamp((closed ? 1 : 0) - rl.gate, -dt * 1.4, dt * 1.4);
+    const blink = closed && (Math.floor(t * 2.6) & 1);
+    for (const p of rl.posts) {
+      const bx = scrX(p.x, p.y), by = scrY(p.x, p.y);
+      // the arm swings from straight up to across the road
+      const g = smooth(clamp(rl.gate, 0, 1)), ex = p.x - Math.sin(p.a) * -p.sd * p.len, ey = p.y + Math.cos(p.a) * -p.sd * p.len;
+      const exS = lerp(bx, scrX(ex, ey), g), eyS = lerp(by - 7 - p.len * 0.9, scrY(ex, ey) - 7, g);
+      ctx.strokeStyle = '#f2f0ea'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.lineTo(exS, eyS); ctx.stroke();
+      ctx.strokeStyle = '#d8322a'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.lineTo(exS, eyS); ctx.stroke(); ctx.setLineDash([]);
+      for (const s of [-1, 1]) {
+        const on = closed && ((s > 0) === !!blink), lx = Math.round(bx + s * 3), ly = Math.round(by - 13);
+        if (on) { ctx.fillStyle = 'rgba(255,50,30,0.35)'; ctx.beginPath(); ctx.arc(lx, ly, 6, 0, TAU); ctx.fill(); }
+        ctx.fillStyle = on ? '#ff3a22' : '#3a1616'; ctx.fillRect(lx - 1, ly - 1, 2, 2);
+      }
+    }
+  }
+}
+// glows for the night: the train's lamps and windows
+function featLights(lx, W, t) {
+  const F = W.feat; if (!F) return;
+  const gs = glowSprite();
+  for (const s of trainSprites(W, t)) {
+    const sx = scrX(s.x, s.y), sy = scrY(s.x, s.y);
+    if (sx < -80 || sx > V.W + 80 || sy < -80 || sy > V.H + 80) continue;
+    lx.globalAlpha = 0.5; lx.drawImage(gs, sx - 30, sy - 30, 60, 46);
+    if (s.loco) { const hx = s.x + Math.cos(s.rot) * 40, hy = s.y + Math.sin(s.rot) * 40; lx.globalAlpha = 0.9; lx.drawImage(gs, scrX(hx, hy) - 34, scrY(hx, hy) - 26, 68, 52); }
+  }
+  for (const t2 of F.tunnels) for (const l of (t2.lamps || [])) { const x = scrX(l[0], l[1]), y = scrY(l[0], l[1]); if (x < -40 || x > V.W + 40 || y < -40 || y > V.H + 40) continue; lx.globalAlpha = 0.35; lx.drawImage(gs, x - 18, y - 30, 36, 30); }
+  lx.globalAlpha = 1;
+}
+
+// ----- showers and gusts on top of the stage's own weather -----
+const wf = { n: 0, x: new Float32Array(240), y: new Float32Array(240), s: new Float32Array(240), streak: new Float32Array(48 * 3) };
+for (let i = 0; i < 240; i++) { wf.x[i] = Math.random() * 1000; wf.y[i] = Math.random() * 1000; wf.s[i] = 0.5 + Math.random(); }
+for (let i = 0; i < 48; i++) { wf.streak[i * 3] = Math.random() * 1000; wf.streak[i * 3 + 1] = Math.random() * 1000; wf.streak[i * 3 + 2] = Math.random(); }
+function drawFeatWeather(ctx, dt, t, run) {
+  const W = V.W, H = V.H, car = run.car, world = run.W;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (carInTunnel(world, car)) return;
+  const rx = -(car.vx * cam.cs - car.vy * cam.sn) * dt * 0.5, ry = -(car.vx * cam.sn + car.vy * cam.cs) * SQ * dt * 0.5;
+  const wind = world.feat ? world.feat.wind : { a: 0, s: 0 };
+  const wsx = Math.cos(wind.a - cam.ang - Math.PI / 2) * wind.s, wsy = Math.sin(wind.a - cam.ang - Math.PI / 2) * wind.s * SQ;
+  const sh = run.shower;
+  if (sh && sh.amt > 0.02) {
+    const cnt = Math.min(240, Math.round((sh.kind === 'rain' ? 130 : sh.kind === 'snow' ? 150 : 90) * sh.amt));
+    if (sh.kind === 'rain') {
+      ctx.fillStyle = 'rgba(60,80,110,' + (0.13 * Math.min(1, sh.amt)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(190,210,235,0.55)';
+      for (let i = 0; i < cnt; i++) { wf.x[i] += (wsx * 2 - 30) * dt + rx; wf.y[i] += 520 * wf.s[i] * dt + ry; const x = ((wf.x[i] % W) + W) % W, y = ((wf.y[i] % H) + H) % H; ctx.fillRect(x | 0, y | 0, 1, 5 + (wf.s[i] * 3 | 0)); }
+    } else if (sh.kind === 'snow') {
+      ctx.fillStyle = 'rgba(230,238,248,' + (0.1 * Math.min(1.4, sh.amt)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < cnt; i++) { wf.x[i] += (Math.sin(t * 1.3 + i) * 14 + wsx * 2) * dt + rx; wf.y[i] += (46 + wsy) * wf.s[i] * dt + ry; const x = ((wf.x[i] % W) + W) % W, y = ((wf.y[i] % H) + H) % H; ctx.fillStyle = wf.s[i] > 1.1 ? 'rgba(255,255,255,0.95)' : 'rgba(235,242,250,0.7)'; const s = wf.s[i] > 1.2 ? 2 : 1; ctx.fillRect(x | 0, y | 0, s, s); }
+    } else {
+      ctx.fillStyle = 'rgba(226,170,96,' + (0.22 * Math.min(1.3, sh.amt)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(250,214,150,0.5)';
+      for (let i = 0; i < cnt; i++) { wf.x[i] += 420 * wf.s[i] * dt + rx; wf.y[i] += 40 * dt + ry; const x = ((wf.x[i] % W) + W) % W, y = ((wf.y[i] % H) + H) % H; ctx.fillRect(x | 0, y | 0, 6 + (wf.s[i] * 6 | 0), 1); }
+    }
+  }
+  // a gust: streaks blowing across the screen the way the wind pushes
+  const gs = car.gust || 0;
+  if (gs > 0.15) {
+    const gx = car.gx || 0, gy = car.gy || 0, l = Math.hypot(gx, gy) || 1;
+    const dx = (gx * cam.cs - gy * cam.sn) / l, dy = (gx * cam.sn + gy * cam.cs) * SQ / l;
+    const pale = world.theme.tuft === 'snow' || world.theme.tuft === 'ripple'; ctx.strokeStyle = (pale ? 'rgba(80,96,124,' : 'rgba(255,255,255,') + Math.min(0.9, 0.35 + 0.6 * gs).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 48; i++) {
+      const k = i * 3; wf.streak[k] += dx * 520 * dt + rx; wf.streak[k + 1] += dy * 520 * dt + ry;
+      const x = ((wf.streak[k] % W) + W) % W, y = ((wf.streak[k + 1] % H) + H) % H, len = 16 + wf.streak[k + 2] * 26;
+      ctx.moveTo((x | 0) + 0.5, (y | 0) + 0.5); ctx.lineTo(((x + dx * len) | 0) + 0.5, ((y + dy * len) | 0) + 0.5);
+    }
+    ctx.stroke();
+  }
+}
 
 // ==== 30_world.js ====
 // ---------- world: ground texture, water, scenery ----------
@@ -1925,6 +2536,7 @@ function buildWorld(stage) {
     rv.index = new PolyIndex(rv.x, rv.y, rv.n, 60, 64);
     m.river = rv; W.rivers.push(rv);
   }
+  addFeatures(W);
   placeScenery(W);
   return W;
 }
@@ -1957,7 +2569,7 @@ function surfaceAt(W, x, y, hintFi, out) {
   out.edge = q.i >= 0 ? q.ad - half : 1e9;
   out.water = 0;
   let surf;
-  if (out.on) surf = tr.surf[q.i];
+  if (out.on) { surf = tr.surf[q.i]; if (W.feat) { const pt = patchAt(W, q.fi, x, y); if (pt) surf = pt.surf; } }
   else if (out.edge < 7) surf = (W.theme.kerbs && Math.abs(tr.k[q.i]) > 1 / 90) ? SURF.tarmac : -1; // shoulder
   else surf = SURF.rough;
   if (W.rivers.length) {
@@ -2004,6 +2616,7 @@ function renderChunk(W, cx, cy) {
   const startI = tr.startI, finishI = tr.finishI, splits = tr.splits;
   const jumps = tr.marks.filter(m => m.t === 'jump').map(m => m.i);
   const iceC = ROADS.ice.c;
+  const fz = featChunk(W, x0, y0, S);
   for (let py = 0; py < S; py++) {
     const wy = y0 + py, gyf = py / G, gy = gyf | 0, fy = gyf - gy;
     for (let px = 0; px < S; px++) {
@@ -2162,6 +2775,7 @@ function renderChunk(W, cx, cy) {
           }
         }
       }
+      if (fz) col = featPixel(W, fz, wx, wy, col, ti, q.fi, ad, half, hp);
       const p = (py * S + px) * 4;
       data[p] = col >> 16; data[p + 1] = (col >> 8) & 255; data[p + 2] = col & 255; data[p + 3] = 255;
     }
@@ -2235,6 +2849,7 @@ function placeScenery(W) {
   const curvAt = (i) => Math.abs(tr.k[clamp(Math.round(i), 0, tr.n - 1)]);
   const person = (x, y, rot) => { const k = (rnd() * 8) | 0; mIdx('p' + k + 'a'); mIdx('p' + k + 'b'); return add('p' + k + 'a', x, y, rot, { anim: 1, space: 2.2 }); };
   const faceRoad = (side, a) => side > 0 ? a - Math.PI : a;
+  featScenery(W, add, at, hw, P, occ, mIdx);
   const arch = (name, i) => {
     at(i, 0); add(name, P.x, P.y, P.a, { force: 1, col: 0 });
     if (name === 'arch_start') W.startArch = { x: P.x, y: P.y, a: P.a };
@@ -2465,6 +3080,11 @@ function stepCar(run, car, inp, dt, fx) {
   car.water = S.water;
   if (S.water === 1) { drag += 1.1; }
   car.surf = S.surf; car.shoulder = S.shoulder;
+  // crosswind gusts push the car sideways; bump strips shake it and loosen its grip
+  const gu = gustAt(W, car.fi, runClock(run)); car.gust = gu.s; car.gx = gu.x; car.gy = gu.y;
+  if (gu.s) { const k = car.air ? 0.6 : 1; car.vx += gu.x * dt * k; car.vy += gu.y * dt * k; }
+  const onBumps = S.on && !!W.feat && bumpAt(W, S.fi);
+  if (onBumps) { bump = Math.max(bump, 1.1); drag += 0.06; lat *= 0.9; trac *= 0.92; }
   const ca = Math.cos(car.a), sa = Math.sin(car.a);
   let vf = car.vx * ca + car.vy * sa, vl = -car.vx * sa + car.vy * ca;
   const maxV = 269 * sp.top;
@@ -2538,6 +3158,7 @@ function stepCar(run, car, inp, dt, fx) {
   car.squash *= 1 - 6 * dt;
   car.x += car.vx * dt; car.y += car.vy * dt;
   car.speed = Math.hypot(car.vx, car.vy);
+  car.hop = onBumps && !car.air ? Math.abs(Math.sin(car.fi * STEP / 7 * Math.PI)) * 1.6 * clamp(car.speed / 140, 0, 1) : 0;
   // crests
   if (!car.air && S.on && car.speed > 115) {
     const pf = car._pfi || car.fi;
@@ -2559,6 +3180,7 @@ function stepCar(run, car, inp, dt, fx) {
   car.rpm += (tgt - car.rpm) * Math.min(1, 9 * dt);
   car.hitT = Math.max(0, car.hitT - dt);
   if (!car.air) collideCar(run, car, fx);
+  collideTrain(run, car, fx);
 }
 
 const _carC = [-8, 0, 8];
@@ -2629,7 +3251,7 @@ function makeRun(W, carId, paint, mode) {
   const run = {
     W, car: makeCar(carId, paint), t: 0, state: mode === 'free' ? 'free' : 'count', count: 3.6, mode: mode || 'race',
     split: 0, splitT: [], penalty: 0, hits: 0, resets: 0, wrongT: 0, tick: 0, rec: [], finishT: 0, doneT: 0, topSpeed: 0, airT: 0, driftT: 0,
-    wet: W.stage.weather === 'rain', msg: null,
+    wet: W.stage.weather === 'rain', baseWet: W.stage.weather === 'rain', clk: 0, shower: null, msg: null,
   };
   placeCar(W, run.car, W.track.startI - 9);
   return run;
@@ -2644,7 +3266,8 @@ function resetCar(run, penalty) {
 }
 function stepRun(run, inp, fx) {
   const car = run.car, tr = run.W.track, dt = DT;
-  run.tick++;
+  run.tick++; run.clk = (run.clk || 0) + dt;
+  { const sh = showerAt(run.W, car.fi); run.shower = sh; run.wet = run.baseWet || !!(sh && sh.kind === 'rain' && sh.amt > 0.45); }
   if (run.state === 'count') {
     const pl = lightsLit(run.count);
     run.count -= dt;
@@ -2932,7 +3555,7 @@ function coneSprite() {
   x.fillStyle = g2; x.fillRect(0, 0, 260, 200);
   return _cone;
 }
-const GLOWS = [['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8]];
+const GLOWS = [['gingerbread', 46, 6], ['workshop', 80, 12], ['xtree', 34, 18], ['lamp', 60, 16], ['lantern', 36, 8], ['vending', 40, 7], ['cabin', 46, 6], ['cottage', 46, 6], ['sauna', 36, 5], ['villa', 50, 8], ['farm', 46, 6], ['church', 50, 8], ['hut', 36, 5], ['kasbah', 46, 7], ['ktower', 40, 10], ['minka', 50, 6], ['shop', 50, 8], ['pagoda', 50, 12], ['chapel', 46, 7], ['gazebo', 44, 8], ['service', 54, 8]];
 function modelGlow(m) {
   if (m.glow !== undefined) return m.glow;
   m.glow = null;
@@ -3042,6 +3665,8 @@ function renderFrame(G, dt) {
   const mpr = MP.visible().concat(AI.visible());
   for (let j = 0; j < mpr.length; j++) { const r = mpr[j]; _item[n] = -10000 - j; _dx[n] = scrX(r.x, r.y); _dy[n] = scrY(r.x, r.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
   if (G.ghost) { const g = G.ghost; _item[n] = -2; _dx[n] = scrX(g.x, g.y); _dy[n] = scrY(g.x, g.y); _key[n] = _dy[n] + 3; _ord[n] = n; n++; }
+  const trs = trainSprites(world, runClock(run));
+  for (let i = 0; i < trs.length; i++) { const s = trs[i]; _item[n] = -20000 - i; _dx[n] = scrX(s.x, s.y); _dy[n] = scrY(s.x, s.y); _key[n] = _dy[n] + 2; _ord[n] = n; n++; }
   for (let i = 0; i < debris.length; i++) { const d = debris[i]; _item[n] = -3 - i; _dx[n] = scrX(d.x, d.y); _dy[n] = scrY(d.x, d.y); _key[n] = _dy[n]; _ord[n] = n; n++; }
   _ord.length = n;
   _ord.sort((p, q) => _key[p] - _key[q]);
@@ -3051,6 +3676,7 @@ function renderFrame(G, dt) {
     const sx2 = V.shx; sx2.setTransform(1, 0, 0, 1, 0, 0); sx2.clearRect(0, 0, W, H);
     for (let i = 0; i < nObj; i++) { const o = _item[i]; drawBakedShadow(sx2, models[om[o]], _dx[i], _dy[i], world.orot[o] + cam.phi); }
     for (let i = 0; i < debris.length; i++) { const d = debris[i]; drawBakedShadow(sx2, d.m, scrX(d.x, d.y) + d.z * SH_DX, scrY(d.x, d.y) + d.z * SH_DY, d.rot + cam.phi); }
+    for (const t of trs) drawBakedShadow(sx2, models[t.mi], scrX(t.x, t.y), scrY(t.x, t.y), t.rot + cam.phi);
     if (car.sink < 0.2) drawStackShadowLive(sx2, car.model, csx, csy, car.a + cam.phi, car.z);
     for (const r of mpr) drawStackShadowLive(sx2, r.model, scrX(r.x, r.y), scrY(r.x, r.y), r.a + cam.phi, r.z);
     ctx.globalAlpha = dark ? 0.16 : (world.stage.weather === 'fog' || world.stage.weather === 'rain' ? 0.2 : 0.3);
@@ -3072,12 +3698,14 @@ function renderFrame(G, dt) {
     } else if (o === -1) {
       if (car.sink > 0.2) continue;
       const jig = car.bump > 0.2 && (V.frame & 2) ? 1 : 0;
-      drawStackLive(ctx, car.model, csx, csy - car.z - jig, car.a + cam.phi, { roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0), spread: 1 - car.squash * 0.25 });
+      drawStackLive(ctx, car.model, csx, csy - car.z - jig - (car.hop || 0), car.a + cam.phi, { roll: car.roll, pitch: car.pitch + (car.air ? clamp(car.vz / 900, -0.12, 0.12) : 0), spread: 1 - car.squash * 0.25 });
     } else if (o === -2) {
       const g = G.ghost;
       ctx.globalAlpha = 0.42;
       drawStackLive(ctx, g.model, _dx[i], _dy[i], g.a + cam.phi, { outline: false });
       ctx.globalAlpha = 1;
+    } else if (o <= -20000) {
+      const t = trs[-20000 - o]; drawBaked(ctx, models[t.mi], _dx[i], _dy[i], t.rot + cam.phi);
     } else if (o <= -10000) {
       const r = mpr[-10000 - o];
       drawStackLive(ctx, r.model, _dx[i], _dy[i] - r.z, r.a + cam.phi, {});
@@ -3088,6 +3716,7 @@ function renderFrame(G, dt) {
     }
   }
   drawParticles(ctx);
+  drawTunnels(ctx, world, car);
   // the car shows faintly through whatever stands in front of it
   if (car.sink < 0.2) { ctx.globalAlpha = 0.3; drawStackLive(ctx, car.model, csx, csy - car.z, car.a + cam.phi, { roll: car.roll, pitch: car.pitch, outline: false }); ctx.globalAlpha = 1; }
   // --- light ---
@@ -3104,6 +3733,7 @@ function renderFrame(G, dt) {
         const r = g[1]; lx.globalAlpha = 0.8; lx.drawImage(gs, _dx[i] - r, _dy[i] - g[2] - r * 0.8, r * 2, r * 1.6);
       }
       lx.globalAlpha = 1;
+      featLights(lx, world, runClock(run));
       // headlights lie on the ground
       const cs = Math.cos(car.a), sn = Math.sin(car.a);
       lx.setTransform(cam.a * cs + cam.c * sn, cam.b * cs + cam.d * sn, -cam.a * sn + cam.c * cs, -cam.b * sn + cam.d * cs, csx, csy);
@@ -3114,9 +3744,11 @@ function renderFrame(G, dt) {
     }
     ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(V.lt, 0, 0); ctx.globalCompositeOperation = 'source-over';
     if (tod.glow) { const g = ctx.createLinearGradient(0, 0, W, H * 0.6); g.addColorStop(0, 'rgba(' + tod.glow[0] + ',' + tod.glow[1] + ',' + tod.glow[2] + ',' + tod.glow[3] + ')'); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-    if (tod.lights && tod.dark >= 1 && world.country.id === 'se') drawAurora(ctx, G.time);
+    if (tod.lights && tod.dark >= 1 && (world.country.id === 'se' || world.country.id === 'xm')) drawAurora(ctx, G.time);
   }
-  drawWeather(ctx, dt, G.time, car);
+  if (!carInTunnel(world, car)) drawWeather(ctx, dt, G.time, car);
+  drawFeatWeather(ctx, dt, G.time, run);
+  drawCrossings(ctx, world, runClock(run), dt);
   drawStartLights(ctx);
   MP.drawTags(ctx);
 }
@@ -3439,7 +4071,7 @@ const Save = {
     this.d = d;
     if (!(o.scoreV >= 3)) { // version 9 changed the handling: old times no longer compare, so they are cleared. Open rallies, cars and credits stay.
       let open = d.open || 0;
-      try { for (let ci = 1; ci < COUNTRIES.length && unlocked(ci); ci++) open = Math.max(open, ci); } catch (e) { /* keep what we have */ }
+      try { for (let ci = 1; ci < COUNTRIES.length && !COUNTRIES[ci].special && unlocked(ci); ci++) open = Math.max(open, ci); } catch (e) { /* keep what we have */ }
       d.open = open; d.best = {}; d.scoreV = 3;
       try { for (const s of STAGES) localStorage.removeItem(GHOST_KEY + s.id); localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch (e) { /* ignore */ }
     }
@@ -3514,21 +4146,21 @@ function rallyBoard(country) {
   return { rows, complete: done.length === country.stages.length, done: done.length, pos: rows.find(r => r.you).pos };
 }
 function rallyPos(country) { const b = rallyBoard(country); return b && b.complete ? b.pos : 0; }
-function unlocked(ci) { if (ci === 0 || ci <= (Save.d.open || 0)) return true; const p = rallyPos(COUNTRIES[ci - 1]); return p > 0 && p <= UNLOCK_POS; }
+function unlocked(ci) { if (ci === 0 || COUNTRIES[ci].special || ci <= (Save.d.open || 0)) return true; const p = rallyPos(COUNTRIES[ci - 1]); return p > 0 && p <= UNLOCK_POS; }
 function seasonBoard() {
   const pts = {}; RIVALS.forEach(r => pts[r.name] = 0); pts.You = 0;
   let rallies = 0;
-  for (const c of COUNTRIES) { const b = rallyBoard(c); if (!b || !b.complete) continue; rallies++; b.rows.forEach(r => pts[r.name] += POINTS[r.pos - 1] || 0); }
+  for (const c of COUNTRIES) { if (c.special) continue; const b = rallyBoard(c); if (!b || !b.complete) continue; rallies++; b.rows.forEach(r => pts[r.name] += POINTS[r.pos - 1] || 0); }
   const rows = Object.keys(pts).map(n => ({ name: n, you: n === 'You', pts: pts[n], flag: (RIVALS.find(r => r.name === n) || {}).flag }));
   rows.sort((a, b) => b.pts - a.pts || (a.you ? -1 : 1));
   rows.forEach((r, i) => r.pos = i + 1);
-  return { rows, rallies, pos: rows.find(r => r.you).pos, complete: rallies === COUNTRIES.length };
+  return { rows, rallies, pos: rows.find(r => r.you).pos, complete: rallies === COUNTRIES.filter(c => !c.special).length };
 }
 function nextStage() {
-  for (let ci = 0; ci < COUNTRIES.length; ci++) { if (!unlocked(ci)) break; for (const s of COUNTRIES[ci].stages) if (!Save.d.best[s.id]) return s; }
+  for (let ci = 0; ci < COUNTRIES.length; ci++) { if (COUNTRIES[ci].special) continue; if (!unlocked(ci)) break; for (const s of COUNTRIES[ci].stages) if (!Save.d.best[s.id]) return s; }
   // everything driven: point at the weakest rally the player can still improve
   let worst = null, wp = 0;
-  for (let ci = 0; ci < COUNTRIES.length; ci++) { if (!unlocked(ci)) break; const p = rallyPos(COUNTRIES[ci]); if (p > wp) { wp = p; worst = COUNTRIES[ci]; } }
+  for (let ci = 0; ci < COUNTRIES.length; ci++) { if (COUNTRIES[ci].special) continue; if (!unlocked(ci)) break; const p = rallyPos(COUNTRIES[ci]); if (p > wp) { wp = p; worst = COUNTRIES[ci]; } }
   return (worst || COUNTRIES[0]).stages[0];
 }
 function medalCount() { let n = 0, g = 0; for (const s of STAGES) { const b = Save.d.best[s.id]; if (b && b.medal) { n++; if (b.medal === 3) g++; } } return { n, g }; }
@@ -3555,7 +4187,7 @@ function bankRun(run) {
     const paidR = d.paidRally[c.id] || 9;
     if (posAfter < paidR) { add(c.rally + ' P' + posAfter, RALLY_PAY[posAfter - 1] - (paidR <= 8 ? RALLY_PAY[paidR - 1] : 0)); d.paidRally[c.id] = posAfter; }
   }
-  out.unlockedNext = !nextWasOpen && stage.ci + 1 < COUNTRIES.length && unlocked(stage.ci + 1);
+  out.unlockedNext = !nextWasOpen && stage.ci + 1 < COUNTRIES.length && !COUNTRIES[stage.ci + 1].special && unlocked(stage.ci + 1);
   const sb = seasonBoard();
   out.champion = sb.complete && sb.pos === 1 && !(seasonBefore.complete && seasonBefore.pos === 1);
   out.seasonDone = sb.complete && !seasonBefore.complete;
@@ -4877,14 +5509,14 @@ const UI = (() => {
         '<button class="btn stuntbtn" data-a="stunt">Stunt mode<small>' + (Save.d.stunt.max ? 'Level ' + Math.min(100, Save.d.stunt.max + 1) + ' of 100' : '100 side-view levels') + '</small></button>' +
         '<div class="row"><button class="btn" data-a="mp">Multiplayer<small>Race friends live</small></button><button class="btn" data-a="lb">Leaderboard<small>World records</small></button></div>' +
         '<div class="row"><button class="btn sm" data-a="rallies">Rallies</button><button class="btn sm" data-a="garage">Garage</button><button class="btn sm" data-a="settings">Settings</button></div>' +
-        '<div class="tstat"><span><b>' + drove + '</b>/21 stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">This browser is blocking saves</span>') + '</div></div></section>';
+        '<div class="tstat"><span><b>' + drove + '</b>/' + STAGES.length + ' stages</span><span><b>' + mc.n + '</b> medals</span><span><b>' + fmtCr(Save.d.credits) + '</b> credits</span>' + (Save.ok ? '' : '<span style="color:var(--bad)">This browser is blocking saves</span>') + '</div></div></section>';
     },
     rallies() {
       const sb = seasonBoard();
       let h = '<section class="screen">' + bar('Championship', 'title') + '<div class="scroll"><div class="wrap"><div class="rgrid">';
       COUNTRIES.forEach((c, ci) => {
         const open = unlocked(ci), pos = rallyPos(c), b = Save.d.best;
-        h += '<button class="plate rally' + (open ? '' : ' locked') + '" data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (ci + 1) + '</div><div class="nm"><b>' + c.name + '</b><span>' + c.rally + ' · ' + SURFS[SURF[c.surf]].name + '</span></div>' +
+        h += '<button class="plate rally' + (open ? '' : ' locked') + '" data-a="' + (open ? 'rally' : 'locked') + '" data-v="' + ci + '"><div class="band">' + flagBand(c.id) + '</div><div class="in"><div class="no">' + (c.special ? '★' : ci + 1) + '</div><div class="nm"><b>' + c.name + '</b><span>' + c.rally + ' · ' + (c.special ? 'Holiday special' : SURFS[SURF[c.surf]].name) + '</span></div>' +
           '<div class="rt">' + (open ? '<div class="dots">' + c.stages.map(s => '<i class="m' + (b[s.id] ? (b[s.id].medal || 0) : '') + '"></i>').join('') + '</div><div class="pos">' + (pos ? 'P' + pos : c.stages.filter(s => b[s.id]).length + '/3') + '</div>' : '<div class="pos">Top ' + UNLOCK_POS + ' in ' + COUNTRIES[ci - 1].name + '</div>') + '</div></div></button>';
       });
       h += '</div><div class="panel side"><h3>Season standings' + (sb.rallies ? ' after ' + sb.rallies + ' of 7 rallies' : '') + '</h3>' +
@@ -4905,7 +5537,7 @@ const UI = (() => {
       h += '</div><div style="display:flex;flex-direction:column;gap:10px"><button class="panel carpick" data-a="garage" data-v="rally"><canvas width="64" height="48" id="pickcar"></canvas><div style="text-align:left;flex:1"><b>' + car.name + '</b><span>Change car or paint</span></div>' + ICON_FWD.replace('<svg', '<svg width="18" height="18"') + '</button>' + aiPanel() + ghostPanel() +
         '<button class="btn sm" data-a="lb" data-v="' + c.stages[0].id + '">Leaderboards</button>' +
         '<div class="panel side"><h3>Classification' + (rb ? (rb.complete ? '' : ' after ' + rb.done + ' of 3 stages') : '') + '</h3>' + (rb ? boardRows(rb.rows, timeCells) : '<p class="note">Seven rivals are waiting. Drive a stage to get on the board.</p>') +
-        (rb && rb.complete ? '<p class="note">' + (rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length ? COUNTRIES[ci + 1].name + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? COUNTRIES[ci + 1].name : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
+        (rb && rb.complete ? '<p class="note">' + (c.special ? 'Drive any stage again to improve your total.' : rb.pos <= UNLOCK_POS ? (ci + 1 < COUNTRIES.length && !COUNTRIES[ci + 1].special ? COUNTRIES[ci + 1].name + ' is open. ' : '') + 'Drive any stage again to improve your total.' : 'You need a top-' + UNLOCK_POS + ' finish to open ' + (COUNTRIES[ci + 1] ? COUNTRIES[ci + 1].name : 'the finale') + '. Improve any stage time.') + '</p>' : '') + '</div></div></div></div></div></section>';
       return h;
     },
     garage(from) {
@@ -5078,7 +5710,7 @@ const UI = (() => {
   function nextAfter(st) {
     const c = st.country;
     if (st.si + 1 < c.stages.length) return c.stages[st.si + 1];
-    if (st.ci + 1 < COUNTRIES.length && unlocked(st.ci + 1)) return COUNTRIES[st.ci + 1].stages[0];
+    if (st.ci + 1 < COUNTRIES.length && !COUNTRIES[st.ci + 1].special && unlocked(st.ci + 1)) return COUNTRIES[st.ci + 1].stages[0];
     return null;
   }
 
@@ -5209,7 +5841,7 @@ const UI = (() => {
   // ----- HUD -----
   function arrowSVG(n) {
     if (n.kind !== 'turn') {
-      const p = n.kind === 'jump' ? 'M6 30 Q22 2 38 30' : n.kind === 'water' ? 'M4 20q5-7 9 0t9 0 9 0 9 0M4 30q5-7 9 0t9 0 9 0 9 0' : n.kind === 'bridge' ? 'M4 16h36M4 30h36M12 16v14M22 16v14M32 16v14' : 'M8 8h28v28H8z';
+      const p = n.kind === 'jump' ? 'M6 30 Q22 2 38 30' : n.kind === 'water' ? 'M4 20q5-7 9 0t9 0 9 0 9 0M4 30q5-7 9 0t9 0 9 0 9 0' : n.kind === 'bridge' ? 'M4 16h36M4 30h36M12 16v14M22 16v14M32 16v14' : n.kind === 'tunnel' ? 'M6 38V22a16 16 0 0 1 32 0v16M15 38V24a7 7 0 0 1 14 0v14' : n.kind === 'rail' ? 'M9 9l26 26M35 9L9 35' : n.kind === 'bumps' ? 'M3 30q4-12 8 0t8 0 8 0 8 0 8 0' : n.kind === 'gust' ? 'M4 14h22a5 5 0 1 0-5-5M4 23h32a5 5 0 1 1-5 5M4 32h16' : n.kind === 'patch' ? 'M8 26c0-6 6-9 14-9s14 3 14 9-6 9-14 9-14-3-14-9z' : 'M8 8h28v28H8z';
       return '<svg viewBox="0 0 44 44"><path d="' + p + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
     const deg = n.hp ? 172 : n.sq ? 90 : [150, 115, 85, 60, 38, 20][n.sev - 1], a = deg * Math.PI / 180, d = n.dir;
@@ -5226,7 +5858,7 @@ const UI = (() => {
     const col = n.kind === 'turn' ? SEV_COL[n.hp ? 1 : n.sev] : n.kind === 'finish' ? '#ffffff' : '#ffd23f';
     let big, small = '';
     if (n.kind === 'turn') { big = n.hp ? 'HP' : n.sq ? 'SQ' : String(n.sev); small = (n.dir < 0 ? 'left' : 'right') + (n.long ? ' long' : '') + (n.hp ? ' hairpin' : n.sq ? ' square' : ''); }
-    else { big = ({ jump: 'Crest', water: 'Water', bridge: 'Bridge', finish: 'Finish' })[n.kind]; }
+    else { big = n.kind === 'patch' ? ({ ice: 'Ice', sand: 'Sand', puddle: 'Water', mud: 'Mud' })[n.pk] : ({ jump: 'Crest', water: 'Water', bridge: 'Bridge', finish: 'Finish', tunnel: 'Tunnel', rail: 'Railway', bumps: 'Bumps', gust: 'Wind' })[n.kind]; }
     return '<div class="pn ' + (cls || '') + '" style="--c:' + col + '">' + (n.kind === 'finish' ? '' : arrowSVG(n)) + '<div>' + big + (small ? '<small>' + small + '</small>' : '') + '</div></div>';
   }
   U.hud = (G, dt) => {
@@ -5280,7 +5912,7 @@ const UI = (() => {
         // each corner is called once: on its own, or as the "into" on the end of the call before it. Ordinary corners stay on the cards only
         if (showA) {
           const quiet = (n) => n.kind === 'turn' && !n.hp && !n.sq && n.sev > 2; // the voice keeps to what can catch you out: ones, twos, hairpins, square corners, crests, water, bridges, the finish
-          const keyOf = (n) => n.kind === 'jump' ? 'crest' : n.kind === 'bridge' ? 'bridge' : n.kind === 'water' ? 'water' : n.kind === 'finish' ? 'finish' : (n.dir < 0 ? 'l' : 'r') + (n.hp ? 'hp' : n.sq ? 'sq' : n.sev + (n.long ? 'l' : ''));
+          const keyOf = (n) => n.kind === 'patch' ? (n.pk === 'puddle' ? 'water' : n.pk) : n.kind === 'rail' ? 'railway' : n.kind === 'gust' ? 'wind' : n.kind === 'tunnel' || n.kind === 'bumps' ? n.kind : n.kind === 'jump' ? 'crest' : n.kind === 'bridge' ? 'bridge' : n.kind === 'water' ? 'water' : n.kind === 'finish' ? 'finish' : (n.dir < 0 ? 'l' : 'r') + (n.hp ? 'hp' : n.sq ? 'sq' : n.sev + (n.long ? 'l' : ''));
           const t = [];
           if (noteIdx > saidTo) { saidTo = noteIdx; if (!quiet(a)) { t.push(keyOf(a)); voiced = noteIdx; } }
           if (showB && b.into && b.kind === 'turn' && noteIdx + 1 > saidTo && !quiet(b)) { if (voiced === noteIdx) t.push('into'); t.push(keyOf(b)); saidTo = voiced = noteIdx + 1; }
